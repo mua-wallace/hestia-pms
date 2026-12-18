@@ -1,0 +1,28 @@
+{
+  "name": "hestia-test-pms",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A small test PMS: guests book, the front desk works the day, and every change reaches Hestia by signed webhook.",
+  "scripts": {
+    "dev": "next dev -p 3200",
+    "build": "next build",
+    "start": "next start -p 3200",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test --experimental-strip-types --no-warnings src/lib/*.test.ts"
+  },
+  "dependencies": {
+    "next": "16.5.3",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "server-only": "^0.0.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.5",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "typescript": "^5"
+  },
+  "engines": {
+    "node": ">=22.13"
+  }
+}

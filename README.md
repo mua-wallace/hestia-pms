@@ -57,6 +57,8 @@ The `Dockerfile` builds a production image: Node 24, `npm ci` from the lockfile,
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | the PMS project's publishable key | build time |
 | `SUPABASE_SERVICE_ROLE_KEY` | the PMS project's service role key | **secret**, run time |
 | `PMS_PUBLIC_URL` | `https://<PMS domain>` | run time; connection codes and sign-in links use it |
+| `CHANNEX_API_KEY` | Channex API key | run time; optional, turns on **Channels** |
+| `CHANNEX_API_URL` | `https://app.channex.io/api/v1` | run time; leave out for staging (`https://staging.channex.io/api/v1`) |
 
 4. **Supabase (PMS project) → Authentication → URL Configuration**: Site URL `https://<PMS domain>`; redirect URLs `https://<PMS domain>/**` (keep `http://localhost:3200/**` for local work).
 5. **Check**: `https://<PMS domain>/sign-in` loads; sign in; Connection & rooms → **Make a connection code**, paste it in Hestia's back office (Settings → Integrations → Hestia test PMS). A hosted back office refuses a PMS on `http://`, so the PMS must be on https.
@@ -103,3 +105,19 @@ Hestia posts signed events to `POST /api/v1/hestia/events` (`Authorization: Bear
 Hestia queues these in its database (`pms_outbox`) and its back office posts them within seconds, retrying for about 14 hours.
 
 **Disconnect from Hestia** stops webhooks and makes a new API key and secret, so the old ones stop working.
+
+## Channels (Channex)
+
+Booking.com, Expedia and Airbnb go through [Channex](https://channex.io), a channel manager. One Channex account serves the whole PMS: set `CHANNEX_API_KEY` (Channex → Profile → API keys) and, for production, `CHANNEX_API_URL`. Without the key the **Channels** page says so and nothing runs.
+
+1. **Channels → Connect** (owners and managers) makes the hotel in Channex, with one room type and one rate plan (`<room type> – Standard`, per room) for each room type that has rooms, and links their ids. **Update room types in Channex** does it again after rooms change: it adds what is new and updates room counts.
+2. In Channex: **Channels → Create**, pick Booking.com, Expedia or Airbnb, and map the channel's rooms and rates to those room types and rate plans.
+
+What moves, through the heartbeat (every 20 s):
+
+- **Out (ARI):** every change to a stay, a price, a minimum stay, a room or a room type marks the nights it touches (today to 500 days ahead). The next beat sends those nights per room type: availability (free rooms, out-of-order rooms taken off) to `/availability`, and price, minimum stay on arrival and stop-sell (closed or no price) to `/restrictions`, with equal nights merged into ranges. Channex's limit is 10 calls a minute per hotel for each; a refusal waits for `Retry-After` (else 1–5 minutes), and the page shows the error. **Send everything again** resends all 500 days (at most once an hour).
+- **In (bookings):** the beat reads `/booking_revisions/feed`. A new booking becomes one stay per booked room, with the channel as source (`booking_com`, `expedia`, `airbnb`), the room picked like any other booking (or left unassigned, with a note, when the hotel is full). A change updates those stays and cancels rooms taken off the booking; a cancellation cancels them. Each revision is applied once and then acknowledged; one that can't be applied (an unknown room type, say) is kept, shown on the page and tried again (5 minutes, growing to an hour). Channex resends unacknowledged revisions and emails after 30 minutes. Stays made this way go to Hestia like any other.
+
+**Disconnect** unlinks the hotel and stops both directions; the hotel stays in Channex.
+
+Going live: Channex requires certification before production keys work with real channels (their test scenarios on staging, a form, then a screen share). Until then use the staging key and its test channels.

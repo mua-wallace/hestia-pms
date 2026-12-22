@@ -1,4 +1,5 @@
 import "server-only";
+import { channexBeat } from "./channex";
 import { deliverDue } from "./outbox";
 import { serviceSupabase } from "./supabase";
 
@@ -25,6 +26,8 @@ export function startHeartbeat() {
     } catch (e) {
       console.error("[pms] heartbeat", e instanceof Error ? e.message : e);
     }
+    // Channex (step 7): ARI out, bookings in. Its own failures never stop the clock.
+    await channexBeat().catch((e) => console.error("[pms] channex", e instanceof Error ? e.message : e));
   };
   g.__pmsHeartbeat = setInterval(() => void beat(), 20_000);
   setTimeout(() => void beat(), 1_000);

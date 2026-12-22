@@ -18,6 +18,7 @@ export function TopBar({ right }: { current?: string; right?: React.ReactNode })
     ...(manages(current.role)
       ? ([
           ["/connection", "Connection & rooms"],
+          ["/channels", "Channels"],
           ["/team", "Team"],
         ] as [string, string][])
       : []),

@@ -28,13 +28,13 @@ export function channexConfig(): ChannexConfig | null {
 export const channexApp = (cfg: ChannexConfig) => cfg.base.replace(/\/api\/v1$/, "");
 
 export class ChannexError extends Error {
-  constructor(
-    message: string,
-    readonly status: number,
-    readonly retryAfterS: number | null = null,
-  ) {
+  readonly status: number;
+  readonly retryAfterS: number | null;
+  constructor(message: string, status: number, retryAfterS: number | null = null) {
     super(message);
     this.name = "ChannexError";
+    this.status = status;
+    this.retryAfterS = retryAfterS;
   }
 }
 
@@ -114,7 +114,7 @@ export async function connectHotel(cfg: ChannexConfig, setup: Setup): Promise<{ 
       let roomType = t.room_type_id;
       if (roomType) {
         await channex(cfg, "PUT", `/room_types/${roomType}`, { room_type: { title: t.name, count_of_rooms: t.rooms, occ_adults: t.max_guests } });
-        result.updated.push(`${t.code} (${t.rooms} rooms)`);
+        result.updated.push(`${t.code} (${t.rooms} room${t.rooms === 1 ? "" : "s"})`);
       } else {
         const r = await channex<{ data?: { id?: string } }>(cfg, "POST", "/room_types", {
           room_type: { property_id: result.property_id, title: t.name, count_of_rooms: t.rooms, occ_adults: t.max_guests, occ_children: 0, occ_infants: 0 },

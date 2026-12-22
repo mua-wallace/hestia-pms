@@ -33,6 +33,8 @@ In the Supabase dashboard, set Authentication → URL Configuration: Site URL to
 NEXT_PUBLIC_SUPABASE_URL=
 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=
 SUPABASE_SERVICE_ROLE_KEY=
+# Hosted only: the PMS's public https address
+PMS_PUBLIC_URL=
 ```
 
 ```sh
@@ -40,6 +42,28 @@ npm install
 npm run build && npm start      # http://localhost:3200
 npm test                        # the status rules
 ```
+
+## Hosting (Elestio)
+
+The `Dockerfile` builds a production image: Node 24, `npm ci` from the lockfile, `next build`, production dependencies only, run as the `node` user on port 3000, with a health check on `/sign-in`. One container also runs the clock and the webhook worker.
+
+1. **A Git repository** Elestio can read (e.g. `hestia-hotel-tool/hestia-pms`, private). Push `main`.
+2. **Elestio → CI/CD → new pipeline** from that repository, branch `main`, **Docker** (the repo's `Dockerfile`), container port **3000**, HTTPS on.
+3. **Variables** (Elestio writes them to `.env` in the build folder; the build reads the two public ones from it and deletes the file):
+
+| Variable | Value | Notes |
+| --- | --- | --- |
+| `NEXT_PUBLIC_SUPABASE_URL` | `https://<pms project ref>.supabase.co` | build time |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | the PMS project's publishable key | build time |
+| `SUPABASE_SERVICE_ROLE_KEY` | the PMS project's service role key | **secret**, run time |
+| `PMS_PUBLIC_URL` | `https://<PMS domain>` | run time; connection codes and sign-in links use it |
+
+4. **Supabase (PMS project) → Authentication → URL Configuration**: Site URL `https://<PMS domain>`; redirect URLs `https://<PMS domain>/**` (keep `http://localhost:3200/**` for local work).
+5. **Check**: `https://<PMS domain>/sign-in` loads; sign in; Connection & rooms → **Make a connection code**, paste it in Hestia's back office (Settings → Integrations → Hestia test PMS). A hosted back office refuses a PMS on `http://`, so the PMS must be on https.
+
+Open endpoints are limited per address: 10 guest bookings and 20 connection attempts per 10 minutes. Every answer carries security headers (HSTS, no framing, `nosniff`, a strict referrer policy).
+
+Checked on 2026-12-22: the image builds from a clean folder with only a `.env` file (925 MB), reports healthy, holds no `.env` and no service key, sends the headers, redirects with `PMS_PUBLIC_URL`, and refuses the 11th booking from one address.
 
 ## Webhook
 

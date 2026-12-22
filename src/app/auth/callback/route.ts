@@ -1,5 +1,6 @@
 import type { EmailOtpType } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
+import { publicOrigin } from "@/lib/http";
 import { userSupabase } from "@/lib/supabase";
 
 export const dynamic = "force-dynamic";
@@ -16,7 +17,8 @@ export async function GET(request: Request) {
     : tokenHash && type
       ? await sb.auth.verifyOtp({ token_hash: tokenHash, type })
       : { error: new Error("missing code") };
-  if (error) return NextResponse.redirect(new URL(`/sign-in?error=${encodeURIComponent("That link has expired or was already used. Sign in, or ask for a new one.")}`, url.origin));
+  const origin = publicOrigin(request);
+  if (error) return NextResponse.redirect(new URL(`/sign-in?error=${encodeURIComponent("That link has expired or was already used. Sign in, or ask for a new one.")}`, origin));
   await sb.rpc("pms_accept_invites");
-  return NextResponse.redirect(new URL("/front-desk", url.origin));
+  return NextResponse.redirect(new URL("/front-desk", origin));
 }

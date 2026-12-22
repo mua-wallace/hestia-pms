@@ -10,10 +10,21 @@ const g = globalThis as unknown as { __pmsHeartbeat?: NodeJS.Timeout };
  */
 export function startHeartbeat() {
   if (g.__pmsHeartbeat) return;
+  if (!process.env.SUPABASE_SERVICE_ROLE_KEY || !process.env.NEXT_PUBLIC_SUPABASE_URL) {
+    console.error("[pms] SUPABASE_SERVICE_ROLE_KEY or NEXT_PUBLIC_SUPABASE_URL is not set: no clock, no webhooks.");
+    return;
+  }
+  if (process.env.NODE_ENV === "production" && !process.env.PMS_PUBLIC_URL) {
+    console.warn("[pms] PMS_PUBLIC_URL is not set: connection codes and sign-in links use the address each request came in on.");
+  }
   const beat = async () => {
-    const { error } = await serviceSupabase().rpc("pms_tick");
-    if (error) console.error("[pms] clock", error.message);
-    await deliverDue().catch((e) => console.error("[pms] webhooks", e));
+    try {
+      const { error } = await serviceSupabase().rpc("pms_tick");
+      if (error) console.error("[pms] clock", error.message);
+      await deliverDue();
+    } catch (e) {
+      console.error("[pms] heartbeat", e instanceof Error ? e.message : e);
+    }
   };
   g.__pmsHeartbeat = setInterval(() => void beat(), 20_000);
   setTimeout(() => void beat(), 1_000);

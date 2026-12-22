@@ -1,5 +1,5 @@
 import { PmsError } from "@/lib/errors";
-import { body, handle, must } from "@/lib/http";
+import { body, handle, must, publicOrigin } from "@/lib/http";
 import { connectionCode } from "@/lib/link";
 import { sign } from "@/lib/outbox";
 import { staffApi } from "@/lib/session";
@@ -32,7 +32,7 @@ export async function POST(request: Request) {
       else if (b.action === "test") return ping();
       else if (b.action === "connect_code") {
         const c = must(await sb.rpc("pms_new_connect_code", { p_property: property })) as { code: string; expires_at: string };
-        return { code: connectionCode(process.env.PMS_PUBLIC_URL || new URL(request.url).origin, c.code), expires_at: c.expires_at };
+        return { code: connectionCode(publicOrigin(request), c.code), expires_at: c.expires_at };
       } else if (b.action === "copy_hestia_rooms") return { copied: must(await sb.rpc("pms_copy_hestia_rooms", { p_property: property })), ...(await read()) };
       else if (b.action === "hestia_disconnect") must(await sb.rpc("pms_hestia_disconnect", { p_property: property }));
       else {

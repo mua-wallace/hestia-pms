@@ -27,6 +27,15 @@ export async function body(request: Request): Promise<Record<string, unknown>> {
   return b as Record<string, unknown>;
 }
 
+/**
+ * The PMS's public address: PMS_PUBLIC_URL when set (behind a proxy such as
+ * Elestio's, the request may carry the internal address), else the request's.
+ */
+export function publicOrigin(request: Request): string {
+  const configured = process.env.PMS_PUBLIC_URL?.trim().replace(/\/+$/, "");
+  return configured || new URL(request.url).origin;
+}
+
 /** Throws the database's refusal; returns the data. */
 export function must<T>(r: { data: T; error: { code?: string; message: string } | null }): T {
   if (r.error) throw fromDb(r.error);

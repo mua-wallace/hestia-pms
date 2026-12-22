@@ -3,14 +3,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, fmtDate, fmtStamp, useLive } from "./live";
 import { ReservationDrawer, type DeskReservation } from "./ReservationDrawer";
 import { NewBooking } from "./NewBooking";
+import { sourceLabel } from "./money";
 import { manages, useStaff } from "./StaffContext";
 import { TopBar } from "./TopBar";
 
 export type Desk = {
   clock: { today: string; time: string; turndownFrom: string; checkOutBy: string };
-  hotel: { name: string; time_zone: string; connected: boolean };
+  hotel: { name: string; time_zone: string; currency: string; connected: boolean };
   rooms: { number: string; type_code: string; type_name: string; floor: string | null; max_guests: number }[];
-  types: { code: string; name: string; max_guests: number }[];
+  types: { code: string; name: string; max_guests: number; base_price: number | null; base_min_stay: number }[];
   reservations: DeskReservation[];
 };
 
@@ -187,7 +188,7 @@ export function FrontDesk() {
                       </button>
                       {r.guests.length > 1 && <span className="muted small"> +{r.guests.length - 1}</span>}
                       <div className="muted small">
-                        {r.reference} · {r.channel === "website" ? "website" : "front desk"} · {r.adults}A{r.kids ? ` ${r.kids}C` : ""}
+                        {r.reference} · {sourceLabel(r.channel)} · {r.adults}A{r.kids ? ` ${r.kids}C` : ""}
                       </div>
                     </td>
                     <td>

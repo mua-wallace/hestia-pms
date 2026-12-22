@@ -15,7 +15,7 @@ export async function GET() {
     const sent = await lastDeliveries(sb, list.map((r) => r.id));
     return {
       clock: c,
-      hotel: { id: h.id, name: h.name, slug: h.slug, time_zone: h.time_zone, connected: Boolean(h.webhook_url) },
+      hotel: { id: h.id, name: h.name, slug: h.slug, time_zone: h.time_zone, currency: h.currency, connected: Boolean(h.webhook_url) },
       rooms: rr.rooms,
       types: rr.types,
       reservations: list.map((r) => ({ ...r, list: deskList(r, c.today), delivery: sent.get(r.id) ?? null })),

@@ -13,6 +13,7 @@ export function TopBar({ right }: { current?: string; right?: React.ReactNode })
   const { current } = staff;
   const links: [string, string][] = [
     ["/front-desk", "Front desk"],
+    ["/rates", "Rates"],
     ["/webhooks", "Webhooks"],
     ...(manages(current.role)
       ? ([

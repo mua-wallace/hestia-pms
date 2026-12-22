@@ -5,7 +5,7 @@ import { staffApi } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 
-type Settings = { hotel_name: string; slug: string; time_zone: string; check_in_from: string; check_out_by: string; turndown_from: string; webhook_url: string };
+type Settings = { hotel_name: string; slug: string; time_zone: string; check_in_from: string; check_out_by: string; turndown_from: string; webhook_url: string; currency: string };
 
 async function read() {
   const { sb, property } = await staffApi(["owner", "manager"]);
@@ -28,7 +28,7 @@ export async function POST(request: Request) {
       else if (b.action === "test") return ping();
       else {
         const patch = Object.fromEntries(
-          ["hotel_name", "time_zone", "check_in_from", "check_out_by", "turndown_from", "webhook_url"].filter((k) => b[k] !== undefined).map((k) => [k, String(b[k])]),
+          ["hotel_name", "time_zone", "check_in_from", "check_out_by", "turndown_from", "webhook_url", "currency"].filter((k) => b[k] !== undefined).map((k) => [k, String(b[k])]),
         );
         must(await sb.rpc("pms_save_settings", { p_property: property, p: patch }));
       }

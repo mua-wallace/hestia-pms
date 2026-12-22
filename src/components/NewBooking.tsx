@@ -1,7 +1,8 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { Desk } from "./FrontDesk";
 import { api } from "./live";
+import { money, SOURCES, type Quote } from "./money";
 
 const plus = (d: string, n: number) => {
   const x = new Date(`${d}T00:00:00Z`);
@@ -25,7 +26,25 @@ export function NewBooking({ desk, onClose, onDone }: { desk: Desk; onClose: () 
     phone: "",
     requests: "",
     checkIn: false,
+    source: "front_desk",
+    source_reference: "",
+    price: "",
+    payment_note: "",
   });
+  const [priceTouched, setPriceTouched] = useState(false);
+  const [quote, setQuote] = useState<Quote | null>(null);
+  const quoteType = f.room ? (desk.rooms.find((x) => x.number === f.room)?.type_code ?? f.type_code) : f.type_code;
+
+  useEffect(() => {
+    let gone = false;
+    if (!f.arrival || !f.departure || f.departure <= f.arrival) return setQuote(null);
+    api<{ quote: Quote | null }>(`/api/quote?type=${quoteType}&arrival=${f.arrival}&departure=${f.departure}`)
+      .then((r) => !gone && setQuote(r.quote))
+      .catch(() => !gone && setQuote(null));
+    return () => {
+      gone = true;
+    };
+  }, [quoteType, f.arrival, f.departure]);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
@@ -49,6 +68,10 @@ export function NewBooking({ desk, onClose, onDone }: { desk: Desk; onClose: () 
           etd: f.etd || null,
           requests: f.requests || null,
           guests: [{ full_name: f.name, email: f.email || null, phone: f.phone || null }],
+          source: f.source,
+          source_reference: f.source_reference || null,
+          payment_note: f.payment_note || null,
+          ...(priceTouched ? { total_price: f.price.trim() || null } : {}),
         },
       });
       if (f.checkIn && f.arrival === desk.clock.today) await api(`/api/reservations/${r.id}/move`, { method: "POST", json: { to: "checked_in" } });
@@ -134,7 +157,52 @@ export function NewBooking({ desk, onClose, onDone }: { desk: Desk; onClose: () 
             Special requests
             <input className="input" value={f.requests} onChange={set("requests")} />
           </label>
+          <label className="field">
+            Booked via
+            <select className="input" value={f.source} onChange={set("source")}>
+              {SOURCES.filter(([k]) => k !== "website").map(([k, label]) => (
+                <option key={k} value={k}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="field">
+            Their booking number (optional)
+            <input className="input" value={f.source_reference} onChange={set("source_reference")} placeholder={f.source === "booking_com" ? "e.g. 4432118902" : ""} />
+          </label>
+          <label className="field">
+            Price for the stay ({desk.hotel.currency})
+            <input
+              className="input"
+              inputMode="decimal"
+              value={priceTouched ? f.price : (quote?.total?.toString() ?? "")}
+              placeholder={quote && quote.total === null ? "No rate set" : ""}
+              onChange={(e) => {
+                setPriceTouched(true);
+                setF({ ...f, price: e.target.value });
+              }}
+            />
+          </label>
+          <label className="field">
+            Payment note
+            <input className="input" value={f.payment_note} onChange={set("payment_note")} placeholder="e.g. Pays at check-out" />
+          </label>
         </div>
+        {quote && (
+          <div className="muted small">
+            {quote.nights} night{quote.nights === 1 ? "" : "s"} at the rates: {money(quote.total, quote.currency)}
+            {priceTouched && (
+              <>
+                {" · "}
+                <button type="button" className="btn sm" onClick={() => setPriceTouched(false)}>
+                  Use the rates
+                </button>
+              </>
+            )}
+          </div>
+        )}
+        {quote?.problem && <div className="warn">{quote.problem}. The booking page wouldn&apos;t sell this; you can still book it here.</div>}
         {f.arrival === desk.clock.today && (
           <label className="row small">
             <input type="checkbox" checked={f.checkIn} onChange={set("checkIn")} /> Walk-in: check the guest in now

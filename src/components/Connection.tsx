@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { api } from "./live";
 import { TopBar } from "./TopBar";
 
-type Settings = { hotel_name: string; slug: string; time_zone: string; check_in_from: string; check_out_by: string; turndown_from: string; webhook_url: string; webhook_secret: string; api_key: string };
+type Settings = { hotel_name: string; slug: string; time_zone: string; check_in_from: string; check_out_by: string; turndown_from: string; webhook_url: string; webhook_secret: string; api_key: string; currency: string };
 type Room = { number: string; type_code: string; floor: string | null; type_name: string };
 type RoomType = { code: string; name: string; max_guests: number };
 type Rooms = { rooms: Room[]; types: RoomType[] };
@@ -172,7 +172,10 @@ export function Connection() {
               Time zone
               <input className="input" {...f("time_zone")} />
             </label>
-            <span />
+            <label className="field">
+              Currency
+              <input className="input" maxLength={3} placeholder="CHF" {...f("currency")} />
+            </label>
             <label className="field">
               Check-in from
               <input className="input" type="time" {...f("check_in_from")} />
@@ -194,7 +197,7 @@ export function Connection() {
               className="btn primary"
               onClick={() =>
                 save(
-                  { hotel_name: form.hotel_name, time_zone: form.time_zone, check_in_from: form.check_in_from, check_out_by: form.check_out_by, turndown_from: form.turndown_from },
+                  { hotel_name: form.hotel_name, time_zone: form.time_zone, currency: form.currency, check_in_from: form.check_in_from, check_out_by: form.check_out_by, turndown_from: form.turndown_from },
                   "Saved. The clock uses the new times within 20 seconds.",
                 )
               }

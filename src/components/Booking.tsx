@@ -1,9 +1,17 @@
 "use client";
 import { useEffect, useState } from "react";
 import { api, fmtDate } from "./live";
+import { money, type Quote } from "./money";
 
-type Avail = { hotel: string; today: string; check_in_from: string; check_out_by: string; types: { code: string; name: string; max_guests: number; free: number | null }[] };
-type Done = { reference: string; arrival: string; departure: string; guest: string; type_code: string };
+type Avail = {
+  hotel: string;
+  today: string;
+  currency: string;
+  check_in_from: string;
+  check_out_by: string;
+  types: { code: string; name: string; max_guests: number; base_price: number | null; free: number | null; quote: Quote | null }[];
+};
+type Done = { reference: string; arrival: string; departure: string; guest: string; type_code: string; total_price: number | null; currency: string };
 
 const plus = (d: string, n: number) => {
   const x = new Date(`${d}T00:00:00Z`);
@@ -38,9 +46,14 @@ export function Booking({ hotel }: { hotel: string }) {
       return;
     }
     setError(null);
+    // Only the answer for the dates now shown counts: an older one may arrive later.
+    let stale = false;
     api<Avail>(`/api/availability?hotel=${encodeURIComponent(hotel)}&arrival=${q.arrival}&departure=${q.departure}`)
-      .then(setAvail)
-      .catch((e) => setError(e.message));
+      .then((a) => !stale && setAvail(a))
+      .catch((e) => !stale && setError(e.message));
+    return () => {
+      stale = true;
+    };
   }, [hotel, q.arrival, q.departure]);
 
   const book = async (e: React.FormEvent) => {
@@ -71,7 +84,7 @@ export function Booking({ hotel }: { hotel: string }) {
         </div>
         <h1 style={{ fontSize: 30, margin: "6px 0 4px" }}>{avail?.hotel ?? " "}</h1>
         <div style={{ color: "#cfdbeb" }}>
-          Check-in from {avail?.check_in_from} · check-out by {avail?.check_out_by}. Made-up hotel for testing: no payment is taken.
+          Check-in from {avail?.check_in_from} · check-out by {avail?.check_out_by}. Prices are for the whole stay. Made-up hotel for testing: no payment is taken.
         </div>
       </header>
       <main style={{ maxWidth: 880, margin: "22px auto", padding: "0 20px 60px", display: "grid", gap: 16 }}>
@@ -81,6 +94,7 @@ export function Booking({ hotel }: { hotel: string }) {
             <h2 style={{ margin: 0 }}>Thank you, {done.guest}.</h2>
             <p style={{ margin: 0 }}>
               Booking reference <b>{done.reference}</b> · {fmtDate(done.arrival)} → {fmtDate(done.departure)} · {avail?.types.find((t) => t.code === done.type_code)?.name}
+              {done.total_price != null && <> · {money(done.total_price, done.currency)}, paid at the hotel</>}
             </p>
             <p className="muted" style={{ margin: 0 }}>
               The front desk sees it now, and so does housekeeping in Hestia.
@@ -134,14 +148,23 @@ export function Booking({ hotel }: { hotel: string }) {
               {avail?.types.map((t) => {
                 const fits = party <= t.max_guests + 1;
                 const sold = t.free === 0;
+                const problem = t.quote?.problem ?? null;
+                const off = sold || !fits || Boolean(problem);
                 return (
-                  <label key={t.code} className="card pad row" style={{ cursor: sold || !fits ? "default" : "pointer", opacity: sold || !fits ? 0.55 : 1, borderColor: type === t.code ? "#2c5282" : undefined }}>
-                    <input type="radio" name="type" disabled={sold || !fits} checked={type === t.code} onChange={() => setType(t.code)} />
+                  <label key={t.code} className="card pad row" style={{ cursor: off ? "default" : "pointer", opacity: off ? 0.55 : 1, borderColor: type === t.code ? "#2c5282" : undefined }}>
+                    <input type="radio" name="type" disabled={off} checked={type === t.code} onChange={() => setType(t.code)} />
                     <div className="grow">
                       <b>{t.name}</b>
                       <div className="muted small">Sleeps {t.max_guests}{t.max_guests >= 3 ? "" : " (plus a cot)"}</div>
                     </div>
-                    <span className="small">{sold ? "Sold out" : !fits ? "Too small for your party" : t.free !== null ? `${t.free} left` : ""}</span>
+                    <div style={{ textAlign: "right" }}>
+                      {t.quote?.total != null ? (
+                        <b>{money(t.quote.total, avail.currency)}</b>
+                      ) : t.base_price != null ? (
+                        <span className="small">from {money(t.base_price, avail.currency)} a night</span>
+                      ) : null}
+                      <div className="small">{sold ? "Sold out" : problem ? problem : !fits ? "Too small for your party" : t.free !== null ? `${t.free} left` : ""}</div>
+                    </div>
                   </label>
                 );
               })}

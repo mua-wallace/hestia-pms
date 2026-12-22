@@ -29,6 +29,10 @@ export type Reservation = {
   front_office: FrontOfficeStatus | null;
   requests: string | null;
   channel: string;
+  source_reference: string | null;
+  total_price: number | null;
+  currency: string | null;
+  payment_note: string | null;
   checked_in_at: string | null;
   checked_out_at: string | null;
   updated_at: string;
@@ -36,11 +40,11 @@ export type Reservation = {
   guests: Guest[];
 };
 
-export type Hotel = { id: string; name: string; slug: string; time_zone: string; check_in_from: string; check_out_by: string; turndown_from: string; webhook_url: string };
+export type Hotel = { id: string; name: string; slug: string; time_zone: string; check_in_from: string; check_out_by: string; turndown_from: string; webhook_url: string; currency: string };
 
 const hm = (t: string | null) => (t ? t.slice(0, 5) : null);
 
-const COLUMNS = "id, reference, room, type_code, arrival, departure, eta, etd, adults, kids, status, front_office, requests, channel, checked_in_at, checked_out_at, updated_at, version, guests(id, full_name, email, phone, position)";
+const COLUMNS = "id, reference, room, type_code, arrival, departure, eta, etd, adults, kids, status, front_office, requests, channel, source_reference, total_price, currency, payment_note, checked_in_at, checked_out_at, updated_at, version, guests(id, full_name, email, phone, position)";
 
 type Raw = Omit<Reservation, "guests"> & { guests: (Guest & { position: number })[] };
 const toReservation = (r: Raw): Reservation => ({
@@ -51,7 +55,7 @@ const toReservation = (r: Raw): Reservation => ({
 });
 
 export async function hotel(sb: SupabaseClient, property: string): Promise<Hotel> {
-  const h = must(await sb.from("properties").select("id, name, slug, time_zone, check_in_from, check_out_by, turndown_from, webhook_url").eq("id", property).single())!;
+  const h = must(await sb.from("properties").select("id, name, slug, time_zone, check_in_from, check_out_by, turndown_from, webhook_url, currency").eq("id", property).single())!;
   return { ...h, check_in_from: hm(h.check_in_from)!, check_out_by: hm(h.check_out_by)!, turndown_from: hm(h.turndown_from)! } as Hotel;
 }
 
@@ -91,7 +95,7 @@ export async function history(sb: SupabaseClient, id: number) {
 export async function rooms(sb: SupabaseClient, property: string) {
   const [r, t] = await Promise.all([
     sb.from("rooms").select("number, type_code, floor").eq("property_id", property).order("number"),
-    sb.from("room_types").select("code, name, max_guests").eq("property_id", property).order("name"),
+    sb.from("room_types").select("code, name, max_guests, base_price, base_min_stay").eq("property_id", property).order("name"),
   ]);
   const types = list(t);
   return {

@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import type { Desk } from "./FrontDesk";
 import { Sent } from "./FrontDesk";
 import { api, fmtDate } from "./live";
+import { money, sourceLabel, SOURCES } from "./money";
 
 export type DeskReservation = {
   id: number;
@@ -19,6 +20,10 @@ export type DeskReservation = {
   front_office: string | null;
   requests: string | null;
   channel: string;
+  source_reference: string | null;
+  total_price: number | null;
+  currency: string | null;
+  payment_note: string | null;
   version: number;
   guests: { id: number; full_name: string; email: string | null; phone: string | null }[];
   list: "arrivals" | "in_house" | "departures" | "upcoming" | "closed";
@@ -77,11 +82,16 @@ export function ReservationDrawer({
           adults: Number(form.adults),
           kids: Number(form.kids),
           requests: form.requests,
+          source: form.source,
+          source_reference: form.source_reference,
+          payment_note: form.payment_note,
+          total_price: form.price.trim() || null,
+          ...(form.reprice ? { reprice: true } : {}),
           guests: [{ full_name: form.name, email: form.email, phone: form.phone }, ...form.others.split("\n").map((n) => ({ full_name: n })).filter((g) => g.full_name.trim())],
         },
       });
       setEditing(false);
-      say(`Saved ${r.reference}. Sent to Hestia.`);
+      say(`Saved ${r.reference}.`);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -89,7 +99,9 @@ export function ReservationDrawer({
     }
   };
 
-  const set = (k: keyof ReturnType<typeof toForm>) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setForm({ ...form, [k]: e.target.value });
+  const set = (k: keyof ReturnType<typeof toForm>) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
+    setForm({ ...form, [k]: e.target.type === "checkbox" ? (e.target as HTMLInputElement).checked : e.target.value });
+  const currency = r.currency ?? desk.hotel.currency;
 
   return (
     <div className="overlay" onClick={onClose}>
@@ -209,6 +221,33 @@ export function ReservationDrawer({
               Special requests
               <textarea className="input" rows={2} value={form.requests} onChange={set("requests")} />
             </label>
+            <div className="grid2">
+              <label className="field">
+                Booked via
+                <select className="input" value={form.source} onChange={set("source")}>
+                  {SOURCES.map(([k, label]) => (
+                    <option key={k} value={k}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="field">
+                Their booking number
+                <input className="input" value={form.source_reference} onChange={set("source_reference")} />
+              </label>
+              <label className="field">
+                Price for the stay ({currency})
+                <input className="input" inputMode="decimal" value={form.price} onChange={set("price")} disabled={form.reprice} />
+              </label>
+              <label className="field">
+                Payment note
+                <input className="input" value={form.payment_note} onChange={set("payment_note")} />
+              </label>
+            </div>
+            <label className="row small">
+              <input type="checkbox" checked={form.reprice} onChange={set("reprice")} /> Work the price out again from the rates (for the new dates or room)
+            </label>
             <div className="row">
               <button className="btn primary" onClick={save} disabled={saving}>
                 {saving ? "Saving…" : "Save and send to Hestia"}
@@ -233,7 +272,9 @@ export function ReservationDrawer({
             <Fact k="ETD" v={r.etd ?? "—"} />
             <Fact k="Guests" v={r.guests.map((g) => g.full_name).join(", ")} />
             <Fact k="Contact" v={[r.guests[0]?.email, r.guests[0]?.phone].filter(Boolean).join(" · ") || "—"} />
-            <Fact k="Booked via" v={r.channel === "website" ? "Website (guest)" : "Front desk"} />
+            <Fact k="Booked via" v={sourceLabel(r.channel) + (r.source_reference ? ` · ${r.source_reference}` : "")} />
+            <Fact k="Price" v={money(r.total_price, currency)} />
+            <Fact k="Payment" v={r.payment_note ?? "—"} />
             <Fact k="Requests" v={r.requests ?? "—"} />
           </section>
         )}
@@ -288,5 +329,10 @@ function toForm(r: DeskReservation) {
       .slice(1)
       .map((g) => g.full_name)
       .join("\n"),
+    source: r.channel,
+    source_reference: r.source_reference ?? "",
+    price: r.total_price === null ? "" : String(r.total_price),
+    payment_note: r.payment_note ?? "",
+    reprice: false,
   };
 }

@@ -94,7 +94,7 @@ export async function history(sb: SupabaseClient, id: number) {
 
 export async function rooms(sb: SupabaseClient, property: string) {
   const [r, t] = await Promise.all([
-    sb.from("rooms").select("number, type_code, floor").eq("property_id", property).order("number"),
+    sb.from("rooms").select("number, type_code, floor, housekeeping, out_of_order, ooo_reason, status_at, status_by").eq("property_id", property).order("number"),
     sb.from("room_types").select("code, name, max_guests, base_price, base_min_stay").eq("property_id", property).order("name"),
   ]);
   const types = list(t);

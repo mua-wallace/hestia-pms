@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import type { Desk } from "./FrontDesk";
-import { Sent } from "./FrontDesk";
+import { HkPill, Sent } from "./FrontDesk";
 import { api, fmtDate } from "./live";
 import { money, sourceLabel, SOURCES } from "./money";
 
@@ -30,19 +30,28 @@ export type DeskReservation = {
   delivery: { state: string; last_error: string | null; attempts: number; delivered_at: string | null } | null;
 };
 
-type Detail = { history: { at: string; who: string; what: string }[]; hestia: unknown };
+type Previous = {
+  matched_by: "email" | "phone" | "name" | null;
+  stays: { id: number; reference: string; room: string | null; arrival: string; departure: string; status: string; channel: string; total_price: number | null; currency: string | null; requests: string | null }[];
+  nights: number;
+  spent: number | null;
+  cancelled: number;
+};
+type Detail = { history: { at: string; who: string; what: string }[]; hestia: unknown; previous: Previous };
 
 export function ReservationDrawer({
   desk,
   reservation: r,
   onClose,
   onMove,
+  onOpen,
   say,
 }: {
   desk: Desk;
   reservation: DeskReservation;
   onClose: () => void;
   onMove: (r: DeskReservation, to: string, label: string) => Promise<void>;
+  onOpen: (id: number) => void;
   say: (m: string) => void;
 }) {
   const [detail, setDetail] = useState<Detail | null>(null);
@@ -137,6 +146,22 @@ export function ReservationDrawer({
           {open && !editing && (
             <button className="btn" onClick={() => setEditing(true)}>
               Change
+            </button>
+          )}
+          {r.status === "confirmed" && !editing && (
+            <button
+              className="btn"
+              title="Move to the readiest free room of the same type (Inspected first)"
+              onClick={async () => {
+                try {
+                  const m = await api<{ changed: boolean; from: string; to: string }>(`/api/reservations/${r.id}/best-room`, { method: "POST" });
+                  say(m.changed ? `Moved ${r.reference} from room ${m.from} to ${m.to}. Sent to Hestia.` : `Room ${m.from} is already the best free room.`);
+                } catch (e) {
+                  say((e as Error).message);
+                }
+              }}
+            >
+              Best room
             </button>
           )}
           {r.status === "confirmed" && (
@@ -266,7 +291,12 @@ export function ReservationDrawer({
           </section>
         ) : (
           <section className="card pad grid2">
-            <Fact k="Room" v={`${r.room} · ${desk.types.find((t) => t.code === r.type_code)?.name ?? r.type_code}`} />
+            <div>
+              <div className="muted small">Room</div>
+              <div>
+                {r.room} · {desk.types.find((t) => t.code === r.type_code)?.name ?? r.type_code} <HkPill room={desk.rooms.find((x) => x.number === r.room)} />
+              </div>
+            </div>
             <Fact k="Party" v={`${r.adults} adult${r.adults > 1 ? "s" : ""}${r.kids ? `, ${r.kids} child${r.kids > 1 ? "ren" : ""}` : ""}`} />
             <Fact k="ETA" v={r.eta ?? "—"} />
             <Fact k="ETD" v={r.etd ?? "—"} />
@@ -276,6 +306,42 @@ export function ReservationDrawer({
             <Fact k="Price" v={money(r.total_price, currency)} />
             <Fact k="Payment" v={r.payment_note ?? "—"} />
             <Fact k="Requests" v={r.requests ?? "—"} />
+          </section>
+        )}
+
+        {detail?.previous && (
+          <section>
+            <h3>Other stays of this guest</h3>
+            {detail.previous.stays.length === 0 ? (
+              <div className="muted small">
+                {detail.previous.matched_by ? `First stay: no other stay with the same ${detail.previous.matched_by}.` : "Add an email or phone to find earlier stays."}
+              </div>
+            ) : (
+              <div className="prev">
+                <div className="muted small">
+                  {detail.previous.stays.length} other stay{detail.previous.stays.length === 1 ? "" : "s"} (same {detail.previous.matched_by}) · {detail.previous.nights} night
+                  {detail.previous.nights === 1 ? "" : "s"} stayed
+                  {detail.previous.spent != null ? ` · ${money(detail.previous.spent, r.currency ?? desk.hotel.currency)}` : ""}
+                  {detail.previous.cancelled ? ` · ${detail.previous.cancelled} cancelled or no-show` : ""}
+                </div>
+                {detail.previous.stays.map((p) => (
+                  <button key={p.id} onClick={() => onOpen(p.id)}>
+                    <span>
+                      <b>
+                        {fmtDate(p.arrival)} → {fmtDate(p.departure)}
+                      </b>{" "}
+                      · room {p.room ?? "—"}
+                    </span>
+                    <span className={`pill ${p.status}`}>{p.status.replace("_", " ")}</span>
+                    <span className="muted small">
+                      {p.reference} · {sourceLabel(p.channel)}
+                      {p.total_price != null ? ` · ${money(p.total_price, p.currency)}` : ""}
+                    </span>
+                    <span className="muted small">{p.requests ?? ""}</span>
+                  </button>
+                ))}
+              </div>
+            )}
           </section>
         )}
 

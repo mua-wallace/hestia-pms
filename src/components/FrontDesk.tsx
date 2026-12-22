@@ -3,14 +3,27 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, fmtDate, fmtStamp, useLive } from "./live";
 import { ReservationDrawer, type DeskReservation } from "./ReservationDrawer";
 import { NewBooking } from "./NewBooking";
-import { sourceLabel } from "./money";
+import { deskList } from "@/lib/status";
+import { HK_LABEL, roomReady, sourceLabel, type Housekeeping } from "./money";
+import { GuestSearch } from "./GuestSearch";
 import { manages, useStaff } from "./StaffContext";
 import { TopBar } from "./TopBar";
 
 export type Desk = {
   clock: { today: string; time: string; turndownFrom: string; checkOutBy: string };
   hotel: { name: string; time_zone: string; currency: string; connected: boolean };
-  rooms: { number: string; type_code: string; type_name: string; floor: string | null; max_guests: number }[];
+  rooms: {
+    number: string;
+    type_code: string;
+    type_name: string;
+    floor: string | null;
+    max_guests: number;
+    housekeeping: Housekeeping;
+    out_of_order: boolean;
+    ooo_reason: string | null;
+    status_at: string | null;
+    status_by: string | null;
+  }[];
   types: { code: string; name: string; max_guests: number; base_price: number | null; base_min_stay: number }[];
   reservations: DeskReservation[];
 };
@@ -32,6 +45,8 @@ export function FrontDesk() {
   const [desk, setDesk] = useState<Desk | null>(null);
   const [tab, setTab] = useState<Tab>("arrivals");
   const [open, setOpen] = useState<number | null>(null);
+  // A stay outside the desk's dates (found by searching).
+  const [extra, setExtra] = useState<DeskReservation | null>(null);
   const [creating, setCreating] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [busy, setBusy] = useState<number | null>(null);
@@ -57,7 +72,41 @@ export function FrontDesk() {
   useEffect(() => {
     void load();
   }, [load]);
-  const live = useLive(() => void load());
+  const fetchExtra = useCallback(async (id: number) => {
+    const d = await api<{ reservation: Omit<DeskReservation, "list" | "delivery">; }>(`/api/reservations/${id}`);
+    const today = (desk?.clock.today ?? new Date().toISOString().slice(0, 10));
+    setExtra({ ...d.reservation, list: deskList(d.reservation, today), delivery: null } as DeskReservation);
+  }, [desk?.clock.today]);
+  const live = useLive((e) => {
+    void load();
+    if (extra && e.kind === "reservation" && e.id === extra.id) void fetchExtra(extra.id);
+  });
+  const openAny = async (id: number) => {
+    if (!desk?.reservations.some((r) => r.id === id)) await fetchExtra(id).catch((e) => say((e as Error).message));
+    setOpen(id);
+  };
+  const assign = async () => {
+    try {
+      const { moves } = await api<{ moves: { reference: string; from: string; to: string }[] }>("/api/assign-arrivals", { method: "POST" });
+      say(moves.length ? moves.map((m) => `${m.reference}: ${m.from} → ${m.to}`).join(" · ") : "Every arrival already has the best free room.");
+    } catch (e) {
+      say((e as Error).message);
+    }
+  };
+  const setRoomStatus = async (room: Desk["rooms"][number], value: string) => {
+    let patch: Record<string, unknown>;
+    if (value === "OOO") {
+      const reason = prompt(`Why is room ${room.number} out of order?`);
+      if (!reason?.trim()) return;
+      patch = { out_of_order: true, reason: reason.trim() };
+    } else patch = { housekeeping: value, out_of_order: false };
+    try {
+      await api(`/api/rooms/${encodeURIComponent(room.number)}`, { method: "PATCH", json: patch });
+      void load();
+    } catch (e) {
+      say((e as Error).message);
+    }
+  };
 
   const say = (m: string) => {
     setToast(m);
@@ -66,6 +115,11 @@ export function FrontDesk() {
 
   const move = async (r: DeskReservation, to: string, label: string) => {
     if ((to === "cancelled" || to === "no_show") && !confirm(`${label} ${r.reference} (${r.guests[0]?.full_name})?`)) return;
+    const room = desk?.rooms.find((x) => x.number === r.room);
+    if (to === "checked_in" && room && !roomReady(room)) {
+      const state = room.out_of_order ? `out of order (${room.ooo_reason})` : HK_LABEL[room.housekeeping].toLowerCase();
+      if (!confirm(`Room ${room.number} is ${state}. Check ${r.guests[0]?.full_name} in anyway?`)) return;
+    }
     setBusy(r.id);
     try {
       await api(`/api/reservations/${r.id}/move`, { method: "POST", json: { to } });
@@ -90,7 +144,9 @@ export function FrontDesk() {
 
   if (!desk) return <TopBar current="/front-desk" />;
   const rows = desk.reservations.filter((r) => r.list === tab).sort((a, b) => (a.room ?? "").localeCompare(b.room ?? ""));
-  const selected = desk.reservations.find((r) => r.id === open) ?? null;
+  const selected = desk.reservations.find((r) => r.id === open) ?? (extra?.id === open ? extra : null);
+  const roomOf = (n: string | null) => desk.rooms.find((x) => x.number === n);
+  const waiting = desk.reservations.filter((r) => r.list === "arrivals" && r.status === "confirmed" && r.arrival === desk.clock.today).length;
 
   return (
     <>
@@ -109,7 +165,10 @@ export function FrontDesk() {
       />
       <main className="page">
         <div className="row">
-          <h1 className="grow">Front desk</h1>
+          <h1>Front desk</h1>
+          <div className="grow">
+            <GuestSearch onPick={(id) => void openAny(id)} />
+          </div>
           {!desk.hotel.connected &&
             (manages(current.role) ? (
               <a className="pill confirmed" href="/connection">
@@ -157,8 +216,16 @@ export function FrontDesk() {
             ))}
           </div>
 
+          {tab === "arrivals" && waiting > 0 && (
+            <div className="row" style={{ padding: "10px 12px", borderBottom: "1px solid var(--line)" }}>
+              <span className="muted small grow">Rooms are given out best first: Inspected, then Cleaned. Out of order rooms are skipped.</span>
+              <button className="btn sm" onClick={assign}>
+                Assign best rooms
+              </button>
+            </div>
+          )}
           {tab === "rooms" ? (
-            <RoomPlan desk={desk} onOpen={setOpen} />
+            <RoomPlan desk={desk} onOpen={setOpen} onStatus={setRoomStatus} />
           ) : rows.length === 0 ? (
             <div className="empty">Nothing here.</div>
           ) : (
@@ -179,7 +246,7 @@ export function FrontDesk() {
                 {rows.map((r) => (
                   <tr key={r.id} className={flash.has(r.id) ? "flash" : undefined}>
                     <td>
-                      <b>{r.room ?? "—"}</b>
+                      <b>{r.room ?? "—"}</b> {(r.status === "confirmed" || r.status === "checked_in") && <HkPill room={roomOf(r.room)} />}
                       <div className="muted small">{desk.types.find((t) => t.code === r.type_code)?.name}</div>
                     </td>
                     <td>
@@ -230,7 +297,7 @@ export function FrontDesk() {
         </section>
       </main>
 
-      {selected && <ReservationDrawer desk={desk} reservation={selected} onClose={() => setOpen(null)} onMove={move} say={say} />}
+      {selected && <ReservationDrawer desk={desk} reservation={selected} onClose={() => setOpen(null)} onMove={move} onOpen={(id) => void openAny(id)} say={say} />}
       {creating && (
         <NewBooking
           desk={desk}
@@ -258,7 +325,17 @@ export function Sent({ d }: { d: DeskReservation["delivery"] }) {
   );
 }
 
-function RoomPlan({ desk, onOpen }: { desk: Desk; onOpen: (id: number) => void }) {
+export function HkPill({ room }: { room?: Desk["rooms"][number] }) {
+  if (!room) return null;
+  if (room.out_of_order) return <span className="pill hk OOO" title={room.ooo_reason ?? ""}>Out of order</span>;
+  return (
+    <span className={`pill hk ${room.housekeeping}`} title={room.status_by ? `${room.status_by}, ${new Date(room.status_at ?? "").toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}` : undefined}>
+      {HK_LABEL[room.housekeeping]}
+    </span>
+  );
+}
+
+function RoomPlan({ desk, onOpen, onStatus }: { desk: Desk; onOpen: (id: number) => void; onStatus: (room: Desk["rooms"][number], value: string) => void }) {
   const today = desk.clock.today;
   return (
     <div className="rooms">
@@ -266,31 +343,40 @@ function RoomPlan({ desk, onOpen }: { desk: Desk; onOpen: (id: number) => void }
         const stays = desk.reservations.filter((r) => r.room === room.number && r.list !== "closed" && r.list !== "upcoming" && r.arrival <= today && r.departure >= today);
         const lead = stays.find((s) => s.status === "checked_in") ?? stays.find((s) => s.arrival === today) ?? stays[0];
         const both = stays.some((s) => s.arrival === today) && stays.some((s) => s.departure === today);
-        if (!lead)
-          return (
-            <div key={room.number} className="room free">
-              <b>{room.number}</b>
-              <span className="small">{room.type_name}</span>
-              <span className="small">Vacant</span>
-            </div>
-          );
         return (
-          <button key={room.number} className="room" onClick={() => onOpen(lead.id)}>
-            <b>{room.number}</b>
+          <div key={room.number} className={`room${lead ? "" : " free"}${room.out_of_order ? " ooo" : ""}`}>
+            <div className="row" style={{ justifyContent: "space-between", flexWrap: "nowrap" }}>
+              <b>{room.number}</b>
+              <HkPill room={room} />
+            </div>
             <span className="small muted">{room.type_name}</span>
-            <span className="small">{lead.guests[0]?.full_name}</span>
-            <span className="row" style={{ gap: 4 }}>
-              {both ? (
-                <>
-                  <span className="pill Arrival">Arrival</span>
-                  <span className="pill Departure">Departure</span>
-                </>
-              ) : lead.front_office ? (
-                <span className={`pill ${lead.front_office}`}>{lead.front_office}</span>
-              ) : null}
-              <span className={`pill ${lead.status}`}>{lead.status === "checked_in" ? "In" : lead.status === "checked_out" ? "Out" : "Due"}</span>
-            </span>
-          </button>
+            {lead ? (
+              <button className="room-guest" onClick={() => onOpen(lead.id)}>
+                <span className="small">{lead.guests[0]?.full_name}</span>
+                <span className="row" style={{ gap: 4 }}>
+                  {both ? (
+                    <>
+                      <span className="pill Arrival">Arrival</span>
+                      <span className="pill Departure">Departure</span>
+                    </>
+                  ) : lead.front_office ? (
+                    <span className={`pill ${lead.front_office}`}>{lead.front_office}</span>
+                  ) : null}
+                  <span className={`pill ${lead.status}`}>{lead.status === "checked_in" ? "In" : lead.status === "checked_out" ? "Out" : "Due"}</span>
+                </span>
+              </button>
+            ) : (
+              <span className="small">{room.out_of_order ? `Out of order: ${room.ooo_reason}` : "Vacant"}</span>
+            )}
+            <select className="input hk-select" value={room.out_of_order ? "OOO" : room.housekeeping} onChange={(e) => onStatus(room, e.target.value)} aria-label={`Room ${room.number} status`}>
+              {(Object.keys(HK_LABEL) as Housekeeping[]).map((k) => (
+                <option key={k} value={k}>
+                  {HK_LABEL[k]}
+                </option>
+              ))}
+              <option value="OOO">Out of order…</option>
+            </select>
+          </div>
         );
       })}
     </div>

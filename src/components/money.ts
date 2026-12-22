@@ -26,3 +26,8 @@ export type Quote = {
   problem: string | null;
   per_night?: { night: string; price: number | null; closed: boolean }[];
 };
+
+/** A room's housekeeping status, as Hestia names it, in the desk's words. */
+export type Housekeeping = "Dirty" | "InProgress" | "Cleaned" | "Inspected";
+export const HK_LABEL: Record<Housekeeping, string> = { Dirty: "Dirty", InProgress: "Being cleaned", Cleaned: "Cleaned", Inspected: "Inspected" };
+export const roomReady = (r: { housekeeping: Housekeeping; out_of_order: boolean }) => !r.out_of_order && (r.housekeeping === "Cleaned" || r.housekeeping === "Inspected");

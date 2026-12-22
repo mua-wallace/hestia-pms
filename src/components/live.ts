@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { browserSupabase } from "@/lib/supabaseBrowser";
 import { useStaff } from "./StaffContext";
 
-export type LiveEvent = { kind: "reservation" | "delivery" | "clock"; id?: number | string };
+export type LiveEvent = { kind: "reservation" | "delivery" | "room" | "clock"; id?: number | string };
 
 /**
  * Calls onChange whenever a stay or a webhook of this hotel changes (Supabase
@@ -31,6 +31,7 @@ export function useLive(onChange: (e: LiveEvent) => void): boolean {
           ref.current({ kind: "reservation", id: (p.new as { id?: number })?.id ?? (p.old as { id?: number })?.id }),
         )
         .on("postgres_changes", { event: "*", schema: "public", table: "deliveries", filter }, (p) => ref.current({ kind: "delivery", id: (p.new as { id?: string })?.id }))
+        .on("postgres_changes", { event: "*", schema: "public", table: "rooms", filter }, (p) => ref.current({ kind: "room", id: (p.new as { number?: string })?.number }))
         .subscribe((status) => {
           setLive(status === "SUBSCRIBED");
           // Changes missed while the link was down: load again once it is back.

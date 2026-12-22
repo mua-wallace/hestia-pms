@@ -34,7 +34,7 @@ export function Webhooks() {
   useEffect(() => {
     void load();
   }, [load]);
-  const live = useLive((e) => e.kind !== "clock" && void load());
+  const live = useLive((e) => (e.kind === "delivery" || e.kind === "reservation") && void load());
 
   useEffect(() => {
     setPayload(null);

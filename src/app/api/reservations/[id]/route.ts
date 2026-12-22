@@ -9,8 +9,8 @@ export async function GET(_: Request, { params }: Ctx) {
   const id = Number((await params).id);
   return handle(async () => {
     const { sb } = await staffApi();
-    const r = await getReservation(sb, id);
-    return { reservation: r, history: await history(sb, id), hestia: toHestia(r) };
+    const [r, log, previous] = await Promise.all([getReservation(sb, id), history(sb, id), sb.rpc("pms_guest_history", { p_id: id })]);
+    return { reservation: r, history: log, hestia: toHestia(r), previous: must(previous) };
   });
 }
 

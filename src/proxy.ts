@@ -1,17 +1,37 @@
+import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
 /*
- * When PMS_PASSWORD is set (any server others can reach), the front desk and
- * its API ask for it (user "frontdesk"). The guest's booking page, its two
- * API calls and the read API (its own key) stay open.
+ * Keeps the staff's Supabase session fresh (cookies) and sends anyone signed
+ * out to /sign-in. The guest's booking page, the sign-in pages and the API
+ * stay open here: API routes answer 401 themselves, and Hestia's read API
+ * has its own key.
  */
-const OPEN = [/^\/book(\/|$)/, /^\/api\/book$/, /^\/api\/availability$/, /^\/api\/v1\//, /^\/_next\//, /^\/favicon/];
+const OPEN = [/^\/book(\/|$)/, /^\/sign-in$/, /^\/auth\//, /^\/api\//];
 
-export function proxy(request: NextRequest) {
-  const password = process.env.PMS_PASSWORD;
-  if (!password || OPEN.some((r) => r.test(request.nextUrl.pathname))) return NextResponse.next();
-  const header = request.headers.get("authorization") ?? "";
-  const [user, pass] = header.startsWith("Basic ") ? atob(header.slice(6)).split(":") : [];
-  if (user === "frontdesk" && pass === password) return NextResponse.next();
-  return new NextResponse("Sign in to the test PMS.", { status: 401, headers: { "www-authenticate": 'Basic realm="Hestia test PMS"' } });
+export async function proxy(request: NextRequest) {
+  let response = NextResponse.next({ request });
+  const sb = createServerClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!, {
+    cookies: {
+      getAll: () => request.cookies.getAll(),
+      setAll: (list) => {
+        for (const { name, value } of list) request.cookies.set(name, value);
+        response = NextResponse.next({ request });
+        for (const { name, value, options } of list) response.cookies.set(name, value, options);
+      },
+    },
+  });
+  const { data } = await sb.auth.getClaims();
+  const path = request.nextUrl.pathname;
+  if (!data?.claims && !OPEN.some((r) => r.test(path))) {
+    const to = request.nextUrl.clone();
+    to.pathname = "/sign-in";
+    to.search = path === "/" ? "" : `?next=${encodeURIComponent(path)}`;
+    return NextResponse.redirect(to);
+  }
+  return response;
 }
+
+export const config = {
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|.*\\.(?:png|jpg|svg|ico)$).*)"],
+};

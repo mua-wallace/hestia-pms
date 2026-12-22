@@ -1,9 +1,9 @@
 import type { NextConfig } from "next";
 
 const config: NextConfig = {
-  // The PMS keeps its data in one SQLite file and runs its clock in this process.
-  serverExternalPackages: [],
+  // The data lives in the PMS's own Supabase project; this process runs the clock and the webhook worker.
   poweredByHeader: false,
+  turbopack: { root: process.cwd() },
 };
 
 export default config;

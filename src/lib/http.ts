@@ -1,16 +1,21 @@
 import "server-only";
 import { NextResponse } from "next/server";
-import { announce } from "./bus";
-import { PmsError } from "./reservations";
+import { fromDb, PmsError } from "./errors";
+import { kickDeliveries } from "./outbox";
 
-/** A route's body, with the PMS's errors as JSON and the desks told about the change. */
-export async function handle<T>(fn: () => T | Promise<T>, opts: { announce?: boolean } = {}) {
+/** A route's body, with the PMS's errors as JSON. After a change, the webhook worker is woken. */
+export async function handle<T>(fn: () => T | Promise<T>, opts: { changes?: boolean } = {}) {
   try {
     const out = await fn();
-    if (opts.announce) announce("reservation");
+    if (opts.changes) kickDeliveries();
     return NextResponse.json(out ?? { ok: true });
   } catch (e) {
     if (e instanceof PmsError) return NextResponse.json({ error: e.message }, { status: e.status });
+    if (e && typeof e === "object" && "message" in e && "code" in e) {
+      const err = fromDb(e as { code?: string; message: string });
+      if (err.status === 500) console.error("[pms]", e);
+      return NextResponse.json({ error: err.message }, { status: err.status });
+    }
     console.error("[pms]", e);
     return NextResponse.json({ error: "Something went wrong in the PMS." }, { status: 500 });
   }
@@ -22,4 +27,13 @@ export async function body(request: Request): Promise<Record<string, unknown>> {
   return b as Record<string, unknown>;
 }
 
-export const who = (request: Request) => (request.headers.get("x-pms-user")?.slice(0, 40) || "Front desk").trim();
+/** Throws the database's refusal; returns the data. */
+export function must<T>(r: { data: T; error: { code?: string; message: string } | null }): T {
+  if (r.error) throw fromDb(r.error);
+  return r.data;
+}
+
+/** Like must, for a list: never null. */
+export function list<T>(r: { data: T[] | null; error: { code?: string; message: string } | null }): T[] {
+  return must(r) ?? [];
+}

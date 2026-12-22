@@ -3,8 +3,11 @@ import { useEffect, useState } from "react";
 import { api } from "./live";
 import { TopBar } from "./TopBar";
 
-type Settings = { hotel_name: string; time_zone: string; check_in_from: string; check_out_by: string; turndown_from: string; webhook_url: string; webhook_secret: string; api_key: string };
+type Settings = { hotel_name: string; slug: string; time_zone: string; check_in_from: string; check_out_by: string; turndown_from: string; webhook_url: string; webhook_secret: string; api_key: string };
 type Room = { number: string; type_code: string; floor: string | null; type_name: string };
+type RoomType = { code: string; name: string; max_guests: number };
+type Rooms = { rooms: Room[]; types: RoomType[] };
+const typeLines = (types: RoomType[]) => types.map((t) => `${t.code} ${t.max_guests} ${t.name}`).join("\n");
 type Ping = { ok: boolean; status: number | null; ms: number; body: string };
 
 export function Connection() {
@@ -13,16 +16,18 @@ export function Connection() {
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [ping, setPing] = useState<Ping | null>(null);
   const [reveal, setReveal] = useState(false);
-  const [rooms, setRooms] = useState<{ rooms: Room[]; types: { code: string; name: string }[] } | null>(null);
+  const [rooms, setRooms] = useState<Rooms | null>(null);
   const [roomText, setRoomText] = useState("");
+  const [typeText, setTypeText] = useState("");
 
   useEffect(() => {
     api<Settings>("/api/settings").then((x) => {
       setS(x);
       setForm(x);
     });
-    api<{ rooms: Room[]; types: { code: string; name: string }[] }>("/api/rooms").then((r) => {
+    api<Rooms>("/api/rooms").then((r) => {
       setRooms(r);
+      setTypeText(typeLines(r.types));
       setRoomText(r.rooms.map((x) => `${x.number} ${x.type_code} ${x.floor ?? ""}`.trim()).join("\n"));
     });
   }, []);
@@ -50,21 +55,41 @@ export function Connection() {
           const [number, type_code, floor] = l.split(/[\s,;]+/);
           return { number, type_code, floor };
         });
-      const r = await api<{ rooms: Room[] }>("/api/rooms", { method: "PUT", json: { rooms: list } });
-      setRooms((x) => (x ? { ...x, rooms: r.rooms } : x));
+      const r = await api<Rooms>("/api/rooms", { method: "PUT", json: { rooms: list } });
+      setRooms(r);
       setMsg({ ok: true, text: `Saved ${r.rooms.length} rooms.` });
     } catch (e) {
       setMsg({ ok: false, text: (e as Error).message });
     }
   };
 
-  if (!s) return <TopBar current="/connection" />;
+  const saveTypes = async () => {
+    setMsg(null);
+    try {
+      const list = typeText
+        .split("\n")
+        .map((l) => l.trim())
+        .filter(Boolean)
+        .map((l) => {
+          const [code, max, ...name] = l.split(/\s+/);
+          return { code, max_guests: Number(max), name: name.join(" ") };
+        });
+      const r = await api<Rooms>("/api/rooms", { method: "PUT", json: { types: list } });
+      setRooms(r);
+      setTypeText(typeLines(r.types));
+      setMsg({ ok: true, text: `Saved ${r.types.length} room types.` });
+    } catch (e) {
+      setMsg({ ok: false, text: (e as Error).message });
+    }
+  };
+
+  if (!s) return <TopBar />;
   const origin = typeof window !== "undefined" ? window.location.origin : "";
   const f = (k: keyof Settings) => ({ value: (form[k] as string) ?? "", onChange: (e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, [k]: e.target.value }) });
 
   return (
     <>
-      <TopBar current="/connection" />
+      <TopBar />
       <main className="page" style={{ display: "grid", gap: 16, maxWidth: 980 }}>
         <h1>Connection &amp; rooms</h1>
         {msg && <div className={msg.ok ? "ok" : "error"}>{msg.text}</div>}
@@ -175,6 +200,35 @@ export function Connection() {
               }
             >
               Save hotel
+            </button>
+          </div>
+        </section>
+
+        <section className="card pad" style={{ display: "grid", gap: 12 }}>
+          <h2>Guest booking page</h2>
+          <div className="row" style={{ flexWrap: "nowrap" }}>
+            <input className="input mono" readOnly value={`${origin}/book/${s.slug}`} />
+            <button className="btn" onClick={() => navigator.clipboard.writeText(`${origin}/book/${s.slug}`)}>
+              Copy
+            </button>
+            <a className="btn" href={`/book/${s.slug}`} target="_blank" rel="noreferrer">
+              Open
+            </a>
+          </div>
+          <p className="muted small" style={{ margin: 0 }}>
+            Guests book a room type here; the front desk gives the room. Every booking goes to Hestia like any other.
+          </p>
+        </section>
+
+        <section className="card pad" style={{ display: "grid", gap: 12 }}>
+          <h2>Room types</h2>
+          <p className="muted small" style={{ margin: 0 }}>
+            One type per line: code, most guests, name. For example <span className="mono">DBL 2 Double Room</span>. A type with rooms or stays can&apos;t be removed.
+          </p>
+          <textarea className="input mono" rows={Math.max(4, (rooms?.types.length ?? 0) + 1)} value={typeText} onChange={(e) => setTypeText(e.target.value)} />
+          <div>
+            <button className="btn primary" onClick={saveTypes}>
+              Save room types
             </button>
           </div>
         </section>

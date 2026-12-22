@@ -13,7 +13,7 @@ const plus = (d: string, n: number) => {
 const ARRIVAL_TIMES = ["", "12:00", "13:00", "14:00", "15:00", "16:00", "17:00", "18:00", "19:00", "20:00", "21:00", "22:00", "23:00"];
 
 /** What a guest sees: dates, a room, their details. The booking goes straight to the front desk and to Hestia. */
-export function Booking() {
+export function Booking({ hotel }: { hotel: string }) {
   const [avail, setAvail] = useState<Avail | null>(null);
   const [q, setQ] = useState({ arrival: "", departure: "", adults: "2", kids: "0" });
   const [type, setType] = useState<string | null>(null);
@@ -23,11 +23,13 @@ export function Booking() {
   const [sending, setSending] = useState(false);
 
   useEffect(() => {
-    api<Avail>("/api/availability").then((a) => {
-      setAvail(a);
-      setQ((x) => ({ ...x, arrival: a.today, departure: plus(a.today, 2) }));
-    });
-  }, []);
+    api<Avail>(`/api/availability?hotel=${encodeURIComponent(hotel)}`)
+      .then((a) => {
+        setAvail(a);
+        setQ((x) => ({ ...x, arrival: a.today, departure: plus(a.today, 2) }));
+      })
+      .catch((e) => setError(e.message));
+  }, [hotel]);
 
   useEffect(() => {
     if (!q.arrival || !q.departure) return;
@@ -36,10 +38,10 @@ export function Booking() {
       return;
     }
     setError(null);
-    api<Avail>(`/api/availability?arrival=${q.arrival}&departure=${q.departure}`)
+    api<Avail>(`/api/availability?hotel=${encodeURIComponent(hotel)}&arrival=${q.arrival}&departure=${q.departure}`)
       .then(setAvail)
       .catch((e) => setError(e.message));
-  }, [q.arrival, q.departure]);
+  }, [hotel, q.arrival, q.departure]);
 
   const book = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -48,7 +50,7 @@ export function Booking() {
     try {
       const r = await api<Done>("/api/book", {
         method: "POST",
-        json: { ...q, adults: Number(q.adults), kids: Number(q.kids), type_code: type, eta: g.eta || null, requests: g.requests || null, guest: { full_name: g.full_name, email: g.email, phone: g.phone } },
+        json: { hotel, ...q, adults: Number(q.adults), kids: Number(q.kids), type_code: type, eta: g.eta || null, requests: g.requests || null, guest: { full_name: g.full_name, email: g.email, phone: g.phone } },
       });
       setDone(r);
     } catch (err) {

@@ -1,9 +1,15 @@
-import { handle, who } from "@/lib/http";
-import { resend } from "@/lib/reservations";
+import { handle, must } from "@/lib/http";
+import { staffApi } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 
-export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
+export async function POST(_: Request, { params }: { params: Promise<{ id: string }> }) {
   const id = Number((await params).id);
-  return handle(() => resend(id, who(request)), { announce: true });
+  return handle(
+    async () => {
+      const { sb } = await staffApi();
+      must(await sb.rpc("pms_resend", { p_id: id }));
+    },
+    { changes: true },
+  );
 }

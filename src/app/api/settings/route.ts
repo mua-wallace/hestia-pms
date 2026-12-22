@@ -1,70 +1,46 @@
-import { randomBytes } from "node:crypto";
-import { announce } from "@/lib/bus";
-import { saveSettings, settings, type Settings } from "@/lib/db";
-import { body, handle } from "@/lib/http";
-import { sendWaitingNow, sign } from "@/lib/outbox";
-import { PmsError } from "@/lib/reservations";
-import { isTime } from "@/lib/time";
+import { PmsError } from "@/lib/errors";
+import { body, handle, must } from "@/lib/http";
+import { sign } from "@/lib/outbox";
+import { staffApi } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 
+type Settings = { hotel_name: string; slug: string; time_zone: string; check_in_from: string; check_out_by: string; turndown_from: string; webhook_url: string };
+
+async function read() {
+  const { sb, property } = await staffApi(["owner", "manager"]);
+  const [s, k] = await Promise.all([sb.rpc("pms_settings", { p_property: property }), sb.rpc("pms_keys", { p_property: property })]);
+  return { ...(must(s) as Settings), ...(must(k) as { webhook_secret: string; api_key: string }) };
+}
+
 export async function GET() {
-  return handle(() => settings());
+  return handle(read);
 }
 
 /** Change settings; or {"action": "new_secret" | "new_api_key" | "test"}. */
 export async function POST(request: Request) {
-  return handle(async () => {
-    const b = await body(request);
-    if (b.action === "new_secret") saveSettings({ webhook_secret: `whsec_${randomBytes(24).toString("base64url")}` });
-    else if (b.action === "new_api_key") saveSettings({ api_key: `pms_${randomBytes(24).toString("base64url")}` });
-    else if (b.action === "test") return ping();
-    else {
-      const patch: Partial<Settings> = {};
-      if (b.hotel_name !== undefined) {
-        const v = String(b.hotel_name).trim();
-        if (!v || v.length > 80) throw new PmsError("The hotel name must be 1 to 80 characters.");
-        patch.hotel_name = v;
+  return handle(
+    async () => {
+      const { sb, property } = await staffApi(["owner", "manager"]);
+      const b = await body(request);
+      if (b.action === "new_secret") must(await sb.rpc("pms_new_key", { p_property: property, p_which: "webhook_secret" }));
+      else if (b.action === "new_api_key") must(await sb.rpc("pms_new_key", { p_property: property, p_which: "api_key" }));
+      else if (b.action === "test") return ping();
+      else {
+        const patch = Object.fromEntries(
+          ["hotel_name", "time_zone", "check_in_from", "check_out_by", "turndown_from", "webhook_url"].filter((k) => b[k] !== undefined).map((k) => [k, String(b[k])]),
+        );
+        must(await sb.rpc("pms_save_settings", { p_property: property, p: patch }));
       }
-      if (b.time_zone !== undefined) {
-        try {
-          new Intl.DateTimeFormat("en", { timeZone: String(b.time_zone) });
-        } catch {
-          throw new PmsError(`"${b.time_zone}" isn't a time zone (for example Europe/Zurich).`);
-        }
-        patch.time_zone = String(b.time_zone);
-      }
-      for (const k of ["check_in_from", "check_out_by", "turndown_from"] as const) {
-        if (b[k] === undefined) continue;
-        if (!isTime(b[k])) throw new PmsError("Times look like 18:00.");
-        patch[k] = b[k] as string;
-      }
-      if (b.webhook_url !== undefined) {
-        const v = String(b.webhook_url).trim();
-        if (v) {
-          let u: URL;
-          try {
-            u = new URL(v);
-          } catch {
-            throw new PmsError("The webhook address must be a full https:// address.");
-          }
-          if (u.protocol !== "https:" && !(u.protocol === "http:" && ["localhost", "127.0.0.1"].includes(u.hostname))) {
-            throw new PmsError("The webhook address must use https:// (http:// only for localhost).");
-          }
-        }
-        patch.webhook_url = v;
-      }
-      saveSettings(patch);
-      if (patch.webhook_url) sendWaitingNow();
-    }
-    announce("settings");
-    return settings();
-  });
+      return read();
+    },
+    { changes: true },
+  );
 }
 
 /** A signed "ping": does Hestia answer, and does it accept our signature? */
 async function ping() {
-  const s = settings();
+  const s = await read();
   if (!s.webhook_url) throw new PmsError("Add Hestia's webhook address first.");
   const payload = JSON.stringify({ id: crypto.randomUUID(), type: "ping", created_at: new Date().toISOString(), property: s.hotel_name });
   const started = Date.now();

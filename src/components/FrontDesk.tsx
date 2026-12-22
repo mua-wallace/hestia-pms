@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, fmtDate, fmtStamp, useLive } from "./live";
 import { ReservationDrawer, type DeskReservation } from "./ReservationDrawer";
 import { NewBooking } from "./NewBooking";
+import { manages, useStaff } from "./StaffContext";
 import { TopBar } from "./TopBar";
 
 export type Desk = {
@@ -26,6 +27,7 @@ const STATUS_LABEL: Record<string, string> = { confirmed: "Expected", checked_in
 const nights = (a: string, d: string) => Math.round((Date.parse(d) - Date.parse(a)) / 86_400_000);
 
 export function FrontDesk() {
+  const { current } = useStaff();
   const [desk, setDesk] = useState<Desk | null>(null);
   const [tab, setTab] = useState<Tab>("arrivals");
   const [open, setOpen] = useState<number | null>(null);
@@ -99,7 +101,7 @@ export function FrontDesk() {
               <span className={`dot ${live ? "on" : "off"}`} /> {live ? "Live" : "Reconnecting"}
             </span>
             <span>
-              {desk.hotel.name} · {fmtDate(desk.clock.today)} {desk.clock.time}
+              {fmtDate(desk.clock.today)} {desk.clock.time}
             </span>
           </>
         }
@@ -107,11 +109,14 @@ export function FrontDesk() {
       <main className="page">
         <div className="row">
           <h1 className="grow">Front desk</h1>
-          {!desk.hotel.connected && (
-            <a className="pill confirmed" href="/connection">
-              Not connected to Hestia yet: changes wait in the outbox
-            </a>
-          )}
+          {!desk.hotel.connected &&
+            (manages(current.role) ? (
+              <a className="pill confirmed" href="/connection">
+                Not connected to Hestia yet: changes wait in the outbox
+              </a>
+            ) : (
+              <span className="pill confirmed">Not connected to Hestia yet: changes wait in the outbox</span>
+            ))}
           <span className="muted small">
             Turndown from {desk.clock.turndownFrom} · check-out by {desk.clock.checkOutBy}
           </span>

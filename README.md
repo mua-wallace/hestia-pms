@@ -1,24 +1,41 @@
-# Hestia test PMS
+# Hestia PMS
 
-A small property management system for testing Hestia end to end, with no vendor and no payments:
+A small property management system, separate from Hestia, that sends every change to Hestia by signed webhook. Many hotels; each has its own staff, rooms, stays and connection. No vendor and no payments.
 
-- **Guest booking** (`/book`): a guest picks dates and a room type and books.
-- **Front desk** (`/front-desk`): arrivals, in house, departures, upcoming and a room plan. Check in, check out (early too), change room, dates, ETA and ETD, party, guests and requests, cancel, no-show. Every open desk updates the moment anything changes (Server-Sent Events).
-- **The clock**: every 20 seconds each stay's housekeeping status is worked out again from the date and time (Arrival → Stayover → Turndown from the turndown time → Departure) and Hestia is told when it changes.
+- **Staff accounts** (`/sign-in`): email and password. Whoever creates a hotel is its owner. Owners invite managers and front desk staff (Team); managers invite front desk staff. Someone who belongs to several hotels switches between them in the top bar.
+- **Guest booking** (`/book/<hotel>`): a guest picks dates and a room type and books. Each hotel has its own link (Connection & rooms).
+- **Front desk** (`/front-desk`): arrivals, in house, departures, upcoming and a room plan. Check in, check out (early too), change room, dates, ETA and ETD, party, guests and requests, cancel, no-show. Every open desk updates the moment anything changes (Supabase Realtime).
+- **The clock**: every 20 seconds each stay's housekeeping status is worked out again from the hotel's date and time (Arrival → Stayover → Turndown from the turndown time → Departure) and Hestia is told when it changes.
 - **Webhooks** (`/webhooks`): every change is posted to Hestia, signed, the moment it is saved, with retries (5 s, 15 s, 1 min, 5 min, 15 min, 30 min, 1 h). Each event carries the whole stay, so a newer change replaces one still waiting.
-- **Read API** (`GET /api/v1/reservations`, `Authorization: Bearer <api key>`): what Hestia's "Sync now" reads.
+- **Read API** (`GET /api/v1/reservations`, `Authorization: Bearer <api key>`): what Hestia's "Sync now" reads. The key says which hotel.
 
-The data is one SQLite file (`data/pms.sqlite`, or `PMS_DB_FILE`). Made-up hotel, made-up guests: use test data only.
+## Data
+
+The PMS has its own Supabase project (not Hestia's). The schema is in `supabase/migrations/`. Staff use the database through their own session: row-level security lets them read only their hotels, and every change goes through a database function that checks their role. The server's service key is used only for the clock, the webhook worker, the guest booking page and the read API.
+
+Apply the migrations with the session pooler (the direct host is IPv6 only):
+
+```sh
+supabase db push --db-url "postgresql://postgres.<project ref>:<url-encoded password>@aws-1-eu-west-1.pooler.supabase.com:5432/postgres"
+```
+
+In the Supabase dashboard, set Authentication → URL Configuration: Site URL to the PMS's address and add `<PMS address>/**` to the redirect URLs, so confirmation links come back here.
 
 ## Run
+
+`.env.local` (never committed):
+
+```
+NEXT_PUBLIC_SUPABASE_URL=
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=
+SUPABASE_SERVICE_ROLE_KEY=
+```
 
 ```sh
 npm install
 npm run build && npm start      # http://localhost:3200
 npm test                        # the status rules
 ```
-
-Node 22.13 or later (built-in `node:sqlite`). On a server others can reach, set `PMS_PASSWORD`: the front desk then asks for it (user `frontdesk`); the booking page stays open.
 
 ## Webhook
 
@@ -42,6 +59,6 @@ The receiver checks the signature, refuses anything older than 5 minutes, and an
 
 ## Setting up with a Hestia hotel
 
-1. **Connection & rooms**: list the Hestia hotel's room numbers, so stays land in the right rooms.
+1. **Connection & rooms**: set the room types and list the Hestia hotel's room numbers, so stays land in the right rooms.
 2. Connect the hotel in Hestia (Settings → Integrations → Hestia test PMS) with the signing secret and API key from this page.
 3. Paste Hestia's webhook address here and **Send a test ping**.

@@ -1,22 +1,49 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { browserSupabase } from "@/lib/supabaseBrowser";
+import { useStaff } from "./StaffContext";
 
-/** Calls onChange whenever the PMS says something changed; true while the live link is up. */
-export function useLive(onChange: (e: { kind: string; id?: number | string }) => void): boolean {
+export type LiveEvent = { kind: "reservation" | "delivery" | "clock"; id?: number | string };
+
+/**
+ * Calls onChange whenever a stay or a webhook of this hotel changes (Supabase
+ * Realtime, which only shows the signed-in person what they may read), and
+ * every 30 seconds for the clock. True while the live link is up.
+ */
+export function useLive(onChange: (e: LiveEvent) => void): boolean {
+  const { current } = useStaff();
   const [live, setLive] = useState(false);
   const ref = useRef(onChange);
   ref.current = onChange;
+
   useEffect(() => {
-    const es = new EventSource("/api/events");
-    es.onopen = () => setLive(true);
-    es.onerror = () => setLive(false);
-    es.onmessage = (m) => {
-      try {
-        ref.current(JSON.parse(m.data));
-      } catch {}
+    const sb = browserSupabase();
+    const filter = `property_id=eq.${current.propertyId}`;
+    let gone = false;
+    let channel: ReturnType<typeof sb.channel> | null = null;
+    void (async () => {
+      const { data } = await sb.auth.getSession();
+      if (gone) return;
+      if (data.session) await sb.realtime.setAuth(data.session.access_token);
+      channel = sb
+        .channel(`pms:${current.propertyId}`)
+        .on("postgres_changes", { event: "*", schema: "public", table: "reservations", filter }, (p) =>
+          ref.current({ kind: "reservation", id: (p.new as { id?: number })?.id ?? (p.old as { id?: number })?.id }),
+        )
+        .on("postgres_changes", { event: "*", schema: "public", table: "deliveries", filter }, (p) => ref.current({ kind: "delivery", id: (p.new as { id?: string })?.id }))
+        .subscribe((status) => {
+          setLive(status === "SUBSCRIBED");
+          // Changes missed while the link was down: load again once it is back.
+          if (status === "SUBSCRIBED") ref.current({ kind: "clock" });
+        });
+    })();
+    const tick = setInterval(() => ref.current({ kind: "clock" }), 30_000);
+    return () => {
+      gone = true;
+      clearInterval(tick);
+      if (channel) void sb.removeChannel(channel);
     };
-    return () => es.close();
-  }, []);
+  }, [current.propertyId]);
   return live;
 }
 
@@ -27,6 +54,7 @@ export async function api<T = unknown>(url: string, init?: RequestInit & { json?
     body: init?.json !== undefined ? JSON.stringify(init.json) : init?.body,
     cache: "no-store",
   });
+  if (res.status === 401) window.location.href = "/sign-in";
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error((data as { error?: string }).error ?? `Error ${res.status}`);
   return data as T;

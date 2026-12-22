@@ -79,4 +79,10 @@ pre.code { background: #0f172a; color: #dbe4f0; padding: 12px; border-radius: 8p
 .hist { display: grid; gap: 6px; font-size: 12.5px; }
 .hist div { display: grid; grid-template-columns: 110px 1fr; gap: 8px; }
 .toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 9px 16px; border-radius: 8px; z-index: 80; }
+.topbar .hotel-pick { background: rgba(255,255,255,.1); color: #fff; border: 1px solid rgba(255,255,255,.2); border-radius: 7px; padding: 5px 8px; max-width: 220px; }
+.topbar .hotel-pick option { color: var(--ink); }
+.topbar form { margin: 0; }
+.auth { max-width: 420px; margin: 0 auto; padding: 70px 20px; display: grid; gap: 18px; }
+.auth .logo-big { font-size: 22px; font-weight: 700; color: var(--brand); display: flex; gap: 8px; align-items: center; justify-content: center; }
+.auth .logo-big span { background: var(--accent); color: var(--brand); border-radius: 6px; padding: 1px 6px; font-size: 12px; }
 @media (max-width: 900px) { .stats { grid-template-columns: repeat(2, 1fr); } .grid3 { grid-template-columns: 1fr; } .topbar nav a { padding: 6px; } }

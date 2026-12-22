@@ -122,3 +122,8 @@ table.rates .full { color: var(--red); font-weight: 600; }
 .prev button { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; text-align: left; border: 1px solid var(--line); border-radius: 8px; background: #fff; padding: 8px 10px; cursor: pointer; }
 .prev button:hover { border-color: #c5ccd8; }
 @media (max-width: 900px) { .stats { grid-template-columns: repeat(2, 1fr); } .grid3 { grid-template-columns: 1fr; } .topbar nav a { padding: 6px; } }
+
+/* Step 4: the link to Hestia */
+button.link { background: none; border: 0; padding: 0; color: var(--blue); text-decoration: underline; cursor: pointer; font: inherit; }
+.tag-ok { display: inline-block; vertical-align: middle; margin-left: 6px; border-radius: 999px; padding: 2px 9px; font-size: 12px; font-weight: 600; background: var(--green-bg); color: var(--green); }
+details > summary { list-style-position: inside; }

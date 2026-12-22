@@ -63,6 +63,19 @@ The receiver checks the signature, refuses anything older than 5 minutes, and an
 
 ## Setting up with a Hestia hotel
 
-1. **Connection & rooms**: set the room types and list the Hestia hotel's room numbers, so stays land in the right rooms.
-2. Connect the hotel in Hestia (Settings → Integrations → Hestia test PMS) with the signing secret and API key from this page.
-3. Paste Hestia's webhook address here and **Send a test ping**.
+1. **Connection & rooms → Make a connection code** (owners and managers). The code works once, for 30 minutes.
+2. In Hestia's back office: **Settings → Integrations → Hestia PMS**, paste the code, **Connect**. Hestia gets the API key and signing secret, and the PMS gets Hestia's webhook address. Nothing else to copy.
+3. Hestia sends its room list straight away. **Rooms from Hestia** shows what copying would add, change and remove; **Copy rooms from Hestia** makes the PMS's rooms Hestia's (rooms with stays are kept).
+
+**Connect by hand** (under the same page) still shows the address, secret and API key, for testing.
+
+## From Hestia
+
+Hestia posts signed events to `POST /api/v1/hestia/events` (`Authorization: Bearer <api key>`, `Hestia-PMS-Signature` as above):
+
+- `room.status` `{number, housekeeping, out_of_order, reason, at}`: a room was cleaned, inspected or taken out of order in Hestia. Applied unless the desk changed the room after `at`. The room plan updates live.
+- `rooms.snapshot` `{rooms: [...], at}`: Hestia's room list, kept for **Copy rooms from Hestia**.
+
+Hestia queues these in its database (`pms_outbox`) and its back office posts them within seconds, retrying for about 14 hours.
+
+**Disconnect from Hestia** stops webhooks and makes a new API key and secret, so the old ones stop working.

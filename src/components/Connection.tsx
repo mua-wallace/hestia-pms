@@ -1,9 +1,13 @@
 "use client";
 import { useEffect, useState } from "react";
+import { previewCopy, type HestiaRoom } from "@/lib/hestiaRooms";
 import { api } from "./live";
 import { TopBar } from "./TopBar";
 
-type Settings = { hotel_name: string; slug: string; time_zone: string; check_in_from: string; check_out_by: string; turndown_from: string; webhook_url: string; webhook_secret: string; api_key: string; currency: string };
+type Settings = { hotel_name: string; slug: string; time_zone: string; check_in_from: string; check_out_by: string; turndown_from: string; webhook_url: string; webhook_secret: string; api_key: string; currency: string; hestia: Hestia };
+type Hestia = { hotel: string | null; connected_at: string | null; seen_at: string | null; rooms_at: string | null; rooms: HestiaRoom[] };
+type Copied = { added: number; updated: number; removed: number; kept: string[]; skipped: string[]; types_added: string[] };
+const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "");
 type Room = { number: string; type_code: string; floor: string | null; type_name: string };
 type RoomType = { code: string; name: string; max_guests: number };
 type Rooms = { rooms: Room[]; types: RoomType[] };
@@ -19,18 +23,64 @@ export function Connection() {
   const [rooms, setRooms] = useState<Rooms | null>(null);
   const [roomText, setRoomText] = useState("");
   const [typeText, setTypeText] = useState("");
+  const [code, setCode] = useState<{ code: string; expires_at: string } | null>(null);
+
+  const loadRooms = () =>
+    api<Rooms>("/api/rooms").then((r) => {
+      setRooms(r);
+      setTypeText(typeLines(r.types));
+      setRoomText(r.rooms.map((x) => `${x.number} ${x.type_code} ${x.floor ?? ""}`.trim()).join("\n"));
+    });
 
   useEffect(() => {
     api<Settings>("/api/settings").then((x) => {
       setS(x);
       setForm(x);
     });
-    api<Rooms>("/api/rooms").then((r) => {
-      setRooms(r);
-      setTypeText(typeLines(r.types));
-      setRoomText(r.rooms.map((x) => `${x.number} ${x.type_code} ${x.floor ?? ""}`.trim()).join("\n"));
-    });
+    void loadRooms();
   }, []);
+
+  // While a code is shown, watch for Hestia using it.
+  useEffect(() => {
+    if (!code || s?.hestia.connected_at) return;
+    const timer = setInterval(() => {
+      api<Settings>("/api/settings").then((x) => {
+        if (x.hestia.connected_at) {
+          setS(x);
+          setCode(null);
+          setMsg({ ok: true, text: `Connected to ${x.hestia.hotel ?? "Hestia"}.` });
+        }
+      }, () => {});
+    }, 3000);
+    return () => clearInterval(timer);
+  }, [code, s?.hestia.connected_at]);
+
+  const newCode = async () => {
+    setMsg(null);
+    try {
+      setCode(await api<{ code: string; expires_at: string }>("/api/settings", { method: "POST", json: { action: "connect_code" } }));
+    } catch (e) {
+      setMsg({ ok: false, text: (e as Error).message });
+    }
+  };
+
+  const copyRooms = async () => {
+    setMsg(null);
+    try {
+      const x = await api<Settings & { copied: Copied }>("/api/settings", { method: "POST", json: { action: "copy_hestia_rooms" } });
+      setS(x);
+      await loadRooms();
+      const c = x.copied;
+      const parts = [`${c.added} added`, `${c.updated} updated`, `${c.removed} removed`];
+      if (c.types_added.length) parts.push(`new room types ${c.types_added.join(", ")}`);
+      let text = `Copied Hestia's rooms: ${parts.join(", ")}.`;
+      if (c.kept.length) text += ` Kept ${c.kept.join(", ")}: they have stays.`;
+      if (c.skipped.length) text += ` Skipped ${c.skipped.map((n) => `"${n}"`).join(", ")}: not usable as room numbers, or listed twice.`;
+      setMsg({ ok: true, text });
+    } catch (e) {
+      setMsg({ ok: false, text: (e as Error).message });
+    }
+  };
 
   const save = async (patch: Record<string, unknown>, done: string) => {
     setMsg(null);
@@ -94,7 +144,22 @@ export function Connection() {
         <h1>Connection &amp; rooms</h1>
         {msg && <div className={msg.ok ? "ok" : "error"}>{msg.text}</div>}
 
-        <section className="card pad" style={{ display: "grid", gap: 12 }}>
+        <HestiaLink
+          s={s}
+          code={code}
+          onCode={newCode}
+          onDisconnect={() =>
+            confirm("Disconnect from Hestia? The PMS stops sending stays, and the API key and secret Hestia holds stop working.") &&
+            save({ action: "hestia_disconnect" }, "Disconnected. Disconnect the PMS in Hestia too (Settings → Integrations).")
+          }
+        />
+
+        {s.hestia.rooms_at && rooms && <HestiaRooms h={s.hestia} rooms={rooms} onCopy={copyRooms} />}
+
+        <details className="card pad">
+          <summary style={{ cursor: "pointer", fontWeight: 600 }}>Connect by hand (address, signing secret, API key)</summary>
+          <div style={{ display: "grid", gap: 16, marginTop: 12 }}>
+        <section style={{ display: "grid", gap: 12 }}>
           <h2>Hestia receives (webhooks)</h2>
           <label className="field">
             Hestia&apos;s webhook address
@@ -139,7 +204,7 @@ export function Connection() {
           </p>
         </section>
 
-        <section className="card pad" style={{ display: "grid", gap: 12 }}>
+        <section style={{ display: "grid", gap: 12 }}>
           <h2>Hestia reads (Sync now)</h2>
           <div className="grid2">
             <label className="field">
@@ -160,6 +225,8 @@ export function Connection() {
             </label>
           </div>
         </section>
+          </div>
+        </details>
 
         <section className="card pad" style={{ display: "grid", gap: 12 }}>
           <h2>Hotel</h2>
@@ -250,5 +317,82 @@ export function Connection() {
         </section>
       </main>
     </>
+  );
+}
+
+/** Connecting to Hestia in one step: a code to paste in Hestia's back office. */
+function HestiaLink({ s, code, onCode, onDisconnect }: { s: Settings; code: { code: string; expires_at: string } | null; onCode: () => void; onDisconnect: () => void }) {
+  const h = s.hestia;
+  if (h.connected_at)
+    return (
+      <section className="card pad" style={{ display: "grid", gap: 10 }}>
+        <h2>
+          Hestia <span className="tag-ok">Connected</span>
+        </h2>
+        <p style={{ margin: 0 }}>
+          Connected to <b>{h.hotel ?? "a Hestia hotel"}</b> since {when(h.connected_at)}. Stays go to Hestia the moment they change; Hestia sends room cleaning and out of order here.
+        </p>
+        {h.seen_at && <p className="muted small" style={{ margin: 0 }}>Last heard from Hestia {when(h.seen_at)}.</p>}
+        <div>
+          <button className="btn danger" onClick={onDisconnect}>
+            Disconnect from Hestia
+          </button>
+        </div>
+      </section>
+    );
+  return (
+    <section className="card pad" style={{ display: "grid", gap: 10 }}>
+      <h2>Connect to Hestia</h2>
+      <p style={{ margin: 0 }}>
+        Make a connection code, then in Hestia&apos;s back office go to <b>Settings → Integrations</b>, choose <b>Hestia PMS</b> and paste it. That&apos;s all: Hestia gets its keys, and the PMS learns where to send stays.
+      </p>
+      {code ? (
+        <>
+          <div className="row" style={{ flexWrap: "nowrap" }}>
+            <input className="input mono" readOnly aria-label="Connection code" value={code.code} onFocus={(e) => e.currentTarget.select()} />
+            <button className="btn primary" onClick={() => navigator.clipboard.writeText(code.code)}>
+              Copy
+            </button>
+          </div>
+          <p className="muted small" style={{ margin: 0 }}>
+            Works once, until {when(code.expires_at)}. This page updates when Hestia has used it. <button className="link" onClick={onCode}>Make a new code</button>
+          </p>
+        </>
+      ) : (
+        <div>
+          <button className="btn primary" onClick={onCode}>
+            Make a connection code
+          </button>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** Hestia's room list, and what copying it would change here. */
+function HestiaRooms({ h, rooms, onCopy }: { h: Hestia; rooms: Rooms; onCopy: () => void }) {
+  const p = previewCopy(h.rooms, rooms.rooms, rooms.types.map((t) => t.code));
+  const list = (xs: string[]) => (xs.length > 12 ? `${xs.slice(0, 12).join(", ")} and ${xs.length - 12} more` : xs.join(", "));
+  const nothing = !p.add.length && !p.change.length && !p.remove.length && !p.newTypes.length;
+  return (
+    <section className="card pad" style={{ display: "grid", gap: 10 }}>
+      <h2>Rooms from Hestia</h2>
+      <p style={{ margin: 0 }}>
+        Hestia sent {h.rooms.length} rooms on {when(h.rooms_at)}. Copying makes the PMS&apos;s rooms Hestia&apos;s, with their cleaning and out of order status.
+      </p>
+      <ul className="small" style={{ margin: 0, paddingLeft: 18 }}>
+        {p.add.length > 0 && <li>Add {p.add.length}: {list(p.add)}</li>}
+        {p.change.length > 0 && <li>Change type or floor of {p.change.length}: {list(p.change)}</li>}
+        {p.same > 0 && <li>{p.same} already match</li>}
+        {p.remove.length > 0 && <li>Remove {p.remove.length} Hestia doesn&apos;t have: {list(p.remove)} (rooms with stays are kept)</li>}
+        {p.newTypes.length > 0 && <li>New room types: {p.newTypes.join(", ")}</li>}
+        {p.skipped.length > 0 && <li>Skip {p.skipped.length}: {list(p.skipped.map((n) => `"${n}"`))}</li>}
+      </ul>
+      <div>
+        <button className="btn primary" onClick={() => (nothing || confirm(`Copy Hestia's ${h.rooms.length} rooms into the PMS?`)) && onCopy()}>
+          {nothing ? "Copy room statuses from Hestia" : "Copy rooms from Hestia"}
+        </button>
+      </div>
+    </section>
   );
 }

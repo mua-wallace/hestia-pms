@@ -1,3 +1,4 @@
+import { PmsError } from "@/lib/errors";
 import { body, handle, must } from "@/lib/http";
 import { staffApi } from "@/lib/session";
 
@@ -25,6 +26,7 @@ export async function POST(request: Request) {
     if (b.action === "invite") result = must(await sb.rpc("pms_invite", { p_property: property, p_email: String(b.email ?? ""), p_role: String(b.role ?? "") })) as string;
     else if (b.action === "cancel") must(await sb.rpc("pms_cancel_invite", { p_property: property, p_email: String(b.email ?? "") }));
     else if (b.action === "remove") must(await sb.rpc("pms_remove_member", { p_property: property, p_user: String(b.user_id ?? "") }));
+    else throw new PmsError("Unknown action.");
     return { ...(await list()), result };
   });
 }

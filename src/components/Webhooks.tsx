@@ -1,7 +1,7 @@
 "use client";
+import { PageHeader } from "./PageHeader";
 import { useCallback, useEffect, useState } from "react";
 import { api, fmtStamp, useLive } from "./live";
-import { TopBar } from "./TopBar";
 
 type Delivery = {
   id: string;
@@ -47,21 +47,20 @@ export function Webhooks() {
 
   return (
     <>
-      <TopBar
-        current="/webhooks"
-        right={
-          <span>
-            <span className={`dot ${live ? "on" : "off"}`} /> {live ? "Live" : "Reconnecting"}
-          </span>
-        }
-      />
-      <main className="page" style={{ display: "grid", gap: 14 }}>
-        <div className="row">
-          <h1 className="grow">Webhooks to Hestia</h1>
-          <span className="pill checked_in">{sent} delivered</span>
-          <span className="pill confirmed">{waiting} waiting</span>
-          <span className="pill cancelled">{failed} failed</span>
-        </div>
+      <main className="page">
+        <PageHeader
+          title="Webhooks to Hestia"
+          actions={
+            <>
+              <span className="live-chip">
+                <span className={`dot ${live ? "on" : "off"}`} /> {live ? "Live" : "Reconnecting"}
+              </span>
+              <span className="pill checked_in">{sent} delivered</span>
+              <span className="pill confirmed">{waiting} waiting</span>
+              <span className="pill cancelled">{failed} failed</span>
+            </>
+          }
+        />
         <p className="muted" style={{ margin: 0 }}>
           Each change to a stay is sent to Hestia, signed, the moment it is saved. If Hestia doesn&apos;t answer, the PMS tries again after 5 s, 15 s, 1 min, 5 min, 15 min, 30 min and 1 h. Each event carries the whole stay, so a newer change
           replaces one that hasn&apos;t gone yet.

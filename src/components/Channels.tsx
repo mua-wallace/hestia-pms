@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { api } from "./live";
-import { TopBar } from "./TopBar";
+import { PageHeader, PageLoading } from "./PageHeader";
 
 type ChannexType = { code: string; name: string; rooms: number; room_type_id: string | null; rate_plan_id: string | null };
 type Revision = {
@@ -78,19 +78,17 @@ export function Channels() {
     return text;
   };
 
-  if (!s) return <TopBar />;
+  if (!s) return <PageLoading />;
   const linked = !!s.channex_property_id;
   const where = s.staging ? "Channex staging (test)" : "Channex";
 
   return (
     <>
-      <TopBar />
-      <main className="page" style={{ display: "grid", gap: 16, maxWidth: 980 }}>
-        <h1>Channels</h1>
-        <p className="muted" style={{ margin: 0 }}>
-          Booking.com, Expedia and Airbnb through Channex: the PMS sends each room type&apos;s availability, price and minimum stay, and takes in the bookings,
-          changes and cancellations the channels make.
-        </p>
+      <main className="page" style={{ maxWidth: 980 }}>
+        <PageHeader
+          title="Channels"
+          description="Booking.com, Expedia and Airbnb through Channex: the PMS sends each room type's availability, price and minimum stay, and takes in the bookings, changes and cancellations the channels make."
+        />
         {msg && <div className={msg.ok ? "ok" : "error"}>{msg.text}</div>}
 
         {!s.configured ? (

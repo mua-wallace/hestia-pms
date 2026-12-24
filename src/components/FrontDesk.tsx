@@ -7,7 +7,7 @@ import { deskList } from "@/lib/status";
 import { HK_LABEL, roomReady, sourceLabel, type Housekeeping } from "./money";
 import { GuestSearch } from "./GuestSearch";
 import { manages, useStaff } from "./StaffContext";
-import { TopBar } from "./TopBar";
+import { PageHeader, PageLoading } from "./PageHeader";
 
 export type Desk = {
   clock: { today: string; time: string; turndownFrom: string; checkOutBy: string };
@@ -142,7 +142,7 @@ export function FrontDesk() {
     return c;
   }, [desk]);
 
-  if (!desk) return <TopBar current="/front-desk" />;
+  if (!desk) return <PageLoading />;
   const rows = desk.reservations.filter((r) => r.list === tab).sort((a, b) => (a.room ?? "").localeCompare(b.room ?? ""));
   const selected = desk.reservations.find((r) => r.id === open) ?? (extra?.id === open ? extra : null);
   const roomOf = (n: string | null) => desk.rooms.find((x) => x.number === n);
@@ -150,40 +150,40 @@ export function FrontDesk() {
 
   return (
     <>
-      <TopBar
-        current="/front-desk"
-        right={
-          <>
-            <span title={live ? "Updates arrive the moment they happen" : "Reconnecting…"}>
-              <span className={`dot ${live ? "on" : "off"}`} /> {live ? "Live" : "Reconnecting"}
-            </span>
-            <span>
-              {fmtDate(desk.clock.today)} {desk.clock.time}
-            </span>
-          </>
-        }
-      />
       <main className="page">
-        <div className="row">
-          <h1>Front desk</h1>
-          <div className="grow">
-            <GuestSearch onPick={(id) => void openAny(id)} />
-          </div>
-          {!desk.hotel.connected &&
-            (manages(current.role) ? (
-              <a className="pill confirmed" href="/connection">
-                Not connected to Hestia yet: changes wait in the outbox
+        <PageHeader
+          title="Front desk"
+          description={
+            <span className="row" style={{ gap: 8 }}>
+              <span className="live-chip" title={live ? "Updates arrive the moment they happen" : "Reconnecting…"}>
+                <span className={`dot ${live ? "on" : "off"}`} /> {live ? "Live" : "Reconnecting"} · {fmtDate(desk.clock.today)} {desk.clock.time}
+              </span>
+              <span>
+                Turndown from {desk.clock.turndownFrom} · check-out by {desk.clock.checkOutBy}
+              </span>
+            </span>
+          }
+          actions={
+            <>
+              <div style={{ width: 320, maxWidth: "100%" }}>
+                <GuestSearch onPick={(id) => void openAny(id)} />
+              </div>
+              <button className="btn primary" onClick={() => setCreating(true)}>
+                + New booking
+              </button>
+            </>
+          }
+        />
+        {!desk.hotel.connected && (
+          <div className="warn row">
+            <span className="grow">Not connected to Hestia yet: changes wait in the outbox and go once it is connected.</span>
+            {manages(current.role) && (
+              <a className="btn sm" href="/hestia">
+                Connect Hestia
               </a>
-            ) : (
-              <span className="pill confirmed">Not connected to Hestia yet: changes wait in the outbox</span>
-            ))}
-          <span className="muted small">
-            Turndown from {desk.clock.turndownFrom} · check-out by {desk.clock.checkOutBy}
-          </span>
-          <button className="btn primary" onClick={() => setCreating(true)}>
-            + New booking
-          </button>
-        </div>
+            )}
+          </div>
+        )}
 
         <div className="stats">
           <button className="card stat" aria-pressed={tab === "arrivals"} onClick={() => setTab("arrivals")}>

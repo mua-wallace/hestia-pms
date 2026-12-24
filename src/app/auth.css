@@ -1,0 +1,97 @@
+/* The sign-in pages (with landing.css for the shared colours and the room plan). */
+.au { display: grid; grid-template-columns: minmax(420px, 1fr) minmax(0, 1.15fr); min-height: 100vh; min-height: 100dvh; }
+.au .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* Form side */
+.au-form-side { display: flex; flex-direction: column; padding: 28px clamp(24px, 5vw, 64px); background: var(--lp-paper); }
+.au-brand { color: var(--lp-ink); }
+.au-main { flex: 1; display: grid; place-items: center; padding: 40px 0; }
+.au-card { width: 100%; max-width: 400px; display: grid; gap: 0; }
+.au-card h1 { font-size: 34px; line-height: 1.1; margin: 0 0 8px; }
+.au-sub { margin: 0 0 26px; color: var(--lp-ink-2); font-size: 15.5px; }
+.au-sub b, .au-card b { color: var(--lp-ink); font-weight: 600; }
+.au-foot { display: flex; justify-content: space-between; gap: 16px; font-size: 13px; color: var(--lp-ink-3); }
+.au-foot a:hover { color: var(--lp-ink); text-decoration: underline; }
+
+.au-switch { display: grid; grid-template-columns: 1fr 1fr; padding: 4px; margin-bottom: 30px; border-radius: 12px; background: var(--lp-paper-2); border: 1px solid var(--lp-line); }
+.au-switch button { border: 0; background: none; padding: 9px 10px; border-radius: 9px; font-weight: 600; font-size: 14px; color: var(--lp-ink-2); cursor: pointer; transition: background .15s ease, color .15s ease, box-shadow .15s ease; }
+.au-switch button[aria-selected="true"] { background: #fff; color: var(--lp-ink); box-shadow: 0 1px 2px rgba(20,32,51,.08), 0 2px 8px -2px rgba(20,32,51,.1); }
+.au-switch button:focus-visible { outline: 2px solid var(--lp-brass); outline-offset: 2px; }
+
+.au-form { display: grid; gap: 18px; }
+.au-field { display: grid; gap: 7px; }
+.au-field label, .au-label-row label { font-size: 13.5px; font-weight: 600; color: var(--lp-ink); }
+.au-label-row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.au-input-wrap { position: relative; }
+.au-input { width: 100%; height: 46px; padding: 0 14px; border-radius: 10px; border: 1px solid #d6d0c4; background: #fff; font-size: 15px; color: var(--lp-ink);
+  transition: border-color .15s ease, box-shadow .15s ease; }
+.au-input-wrap .au-input { padding-right: 46px; }
+.au-input::placeholder { color: #a7a193; }
+.au-input:hover { border-color: #bfb8a9; }
+.au-input:focus { outline: none; border-color: var(--lp-brass); box-shadow: 0 0 0 4px rgba(200,150,62,.18); }
+.au-input:-webkit-autofill { -webkit-box-shadow: 0 0 0 40px #fff inset; -webkit-text-fill-color: var(--lp-ink); }
+.au-eye { position: absolute; right: 5px; top: 5px; width: 36px; height: 36px; display: grid; place-items: center; border: 0; border-radius: 8px; background: none; color: var(--lp-ink-3); cursor: pointer; }
+.au-eye:hover { color: var(--lp-ink); background: var(--lp-paper); }
+.au-eye:focus-visible { outline: 2px solid var(--lp-brass); }
+.au-hint { margin: 0; font-size: 13px; color: var(--lp-ink-3); }
+.au-hint.warn { color: #9a6200; }
+.au-card > .au-hint { margin: -12px 0 20px; }
+
+.au-checks { list-style: none; margin: -8px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; color: var(--lp-ink-3); }
+.au-checks li { display: inline-flex; gap: 6px; align-items: center; transition: color .15s ease; }
+.au-checks li.met { color: #1f7a4d; }
+
+.au-btn { position: relative; height: 48px; margin-top: 4px; display: inline-flex; align-items: center; justify-content: center; gap: 10px; border: 0; border-radius: 10px; cursor: pointer;
+  background: var(--lp-navy); color: #fff; font-size: 15px; font-weight: 600; box-shadow: 0 1px 0 rgba(255,255,255,.08) inset, 0 8px 20px -10px rgba(13,27,46,.6);
+  transition: background .15s ease, transform .15s ease; }
+.au-btn:hover { background: var(--lp-navy-3); }
+.au-btn:active { transform: translateY(1px); }
+.au-btn:disabled { opacity: .7; cursor: progress; }
+.au-btn:focus-visible { outline: 2px solid var(--lp-brass); outline-offset: 3px; }
+.au-btn.secondary { background: #fff; color: var(--lp-ink); border: 1px solid #d6d0c4; box-shadow: none; padding: 0 18px; height: 42px; margin: 0; }
+.au-btn.secondary:hover { background: var(--lp-paper-2); }
+.au-spin { width: 16px; height: 16px; border-radius: 50%; border: 2px solid rgba(255,255,255,.35); border-top-color: #fff; animation: au-spin .7s linear infinite; }
+@keyframes au-spin { to { transform: rotate(360deg); } }
+
+.au-link { border: 0; background: none; padding: 0; color: #8a5f17; font-weight: 600; font-size: 14px; cursor: pointer; }
+.au-link.small { font-size: 13px; }
+.au-link:hover { text-decoration: underline; color: #6e4b10; }
+.au-link:focus-visible, .au-inline:focus-visible { outline: 2px solid var(--lp-brass); outline-offset: 2px; border-radius: 3px; }
+.au-alt, .au-note { margin: 22px 0 0; font-size: 14px; color: var(--lp-ink-2); }
+.au-note { padding-top: 20px; border-top: 1px solid var(--lp-line); font-size: 13px; color: var(--lp-ink-3); line-height: 1.55; }
+.au-row { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; margin-top: 6px; }
+
+.au-alert { margin: 0 0 18px; padding: 11px 14px; border-radius: 10px; font-size: 14px; line-height: 1.45; display: grid; gap: 6px; }
+.au-alert.error { background: #fdecea; color: #9b1c12; border: 1px solid #f6c9c3; }
+.au-alert.ok { background: #e6f4ec; color: #17633e; border: 1px solid #bfe3cd; }
+.au-inline { justify-self: start; border: 0; background: none; padding: 0; color: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; font-size: 14px; }
+.au-mail { width: 56px; height: 56px; border-radius: 16px; display: grid; place-items: center; margin-bottom: 22px; background: var(--lp-brass-soft); color: #8a5f17; box-shadow: inset 0 0 0 1px rgba(200,150,62,.3); font-size: 24px; font-weight: 700; }
+.au-mail.ok { background: #e2f5ea; color: #1f7a4d; box-shadow: inset 0 0 0 1px #bfe3cd; }
+
+/* Product side */
+.au-panel { position: relative; overflow: hidden; display: flex; flex-direction: column; justify-content: center; gap: 44px; padding: 56px clamp(32px, 5vw, 80px); color: #fff; isolation: isolate;
+  background: radial-gradient(900px 500px at 90% -10%, #1d3a5f 0%, transparent 60%), linear-gradient(180deg, var(--lp-navy) 0%, var(--lp-navy-2) 100%); }
+.au-panel::before { content: ""; position: absolute; inset: 0; z-index: -1; opacity: .45;
+  background-image: linear-gradient(var(--lp-line-dark) 1px, transparent 1px), linear-gradient(90deg, var(--lp-line-dark) 1px, transparent 1px);
+  background-size: 56px 56px; mask-image: radial-gradient(ellipse 70% 60% at 55% 50%, #000 30%, transparent 75%); }
+.au-panel-glow { position: absolute; z-index: -1; width: 520px; height: 520px; right: -80px; bottom: 10%; border-radius: 50%; background: radial-gradient(circle, rgba(200,150,62,.2), transparent 65%); filter: blur(20px); }
+.au-panel-copy h2 { font-size: clamp(30px, 2.8vw, 42px); line-height: 1.1; }
+.au-panel-copy h2 span { font-style: italic; color: var(--lp-brass-2); }
+.au-panel-copy .lp-eyebrow { margin-bottom: 16px; }
+.au-panel-plan { max-width: 640px; }
+.au-panel .lp-plan { transform: none; animation-name: lp-rise-flat; font-size: 11.5px; }
+.au-panel .lp-toast-booking { left: -24px; bottom: -30px; }
+.au-panel .lp-toast-hk { right: 18px; top: -46px; }
+.au-panel-points { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; font-size: 14.5px; color: rgba(255,255,255,.66); }
+.au-panel-points li { display: flex; gap: 11px; align-items: center; }
+.au-panel-points li::before { content: ""; width: 16px; height: 16px; flex: none; border-radius: 50%; background: var(--lp-brass-soft) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4.5 8.2l2.3 2.3 4.7-4.9' fill='none' stroke='%23e0b768' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/16px no-repeat; }
+
+@media (max-width: 1020px) {
+  .au { grid-template-columns: 1fr; }
+  .au-panel { display: none; }
+}
+@media (max-width: 480px) {
+  .au-form-side { padding: 22px 20px; }
+  .au-card h1 { font-size: 29px; }
+  .au-main { place-items: start center; padding-top: 36px; }
+}

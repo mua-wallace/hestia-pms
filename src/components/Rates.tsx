@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api, useLive } from "./live";
 import { money } from "./money";
 import { manages, useStaff } from "./StaffContext";
-import { TopBar } from "./TopBar";
+import { PageHeader, PageLoading } from "./PageHeader";
 
 type Night = { night: string; price: number | null; own_price: boolean; min_stay: number; closed: boolean; booked: number };
 type GridType = { code: string; name: string; max_guests: number; base_price: number | null; base_min_stay: number; rooms: number; nights: Night[] };
@@ -87,17 +87,19 @@ export function Rates() {
     );
   };
 
-  if (!grid) return <TopBar />;
+  if (!grid) return <PageLoading />;
   const nights = grid.types[0]?.nights.map((n) => n.night) ?? Array.from({ length: grid.days }, (_, i) => plus(grid.from, i));
   const chosen = (type: string, night: string) => form.types.includes(type) && night >= form.from && night <= form.to && form.weekdays.includes(isoDow(night));
 
   return (
     <>
-      <TopBar />
-      <main className="page" style={{ display: "grid", gap: 16 }}>
+      <main className="page">
+        <PageHeader
+          title="Rates & availability"
+          description={`Prices per night in ${grid.currency}, rooms left and stop-sell, by room type and day. Pick days to change them; channels follow.`}
+        />
         <div className="row">
-          <h1 className="grow">Rates &amp; availability</h1>
-          <span className="muted small">Prices in {grid.currency}</span>
+          <span className="grow" />
           <button className="btn" onClick={() => load(plus(grid.from, -DAYS))} disabled={grid.from <= grid.today}>
             ← Earlier
           </button>

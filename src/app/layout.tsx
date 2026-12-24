@@ -1,11 +1,15 @@
 import type { Metadata } from "next";
+import { Inter } from "next/font/google";
 import "./globals.css";
 
-export const metadata: Metadata = { title: "Hestia test PMS", description: "A test PMS that sends every change to Hestia by webhook." };
+/* The interface face, self-hosted by Next at build time. */
+const sans = Inter({ subsets: ["latin"], variable: "--font-sans", display: "swap" });
+
+export const metadata: Metadata = { title: "Hestia PMS", description: "The property management system that keeps the room plan, rates and channels in step, with housekeeping in Hestia." };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" className={sans.variable}>
       <body>{children}</body>
     </html>
   );

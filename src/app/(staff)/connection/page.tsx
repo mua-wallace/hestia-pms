@@ -1,9 +1,6 @@
-import { Connection } from "@/components/Connection";
-import { requireStaff } from "@/lib/session";
+import { redirect } from "next/navigation";
 
-export const metadata = { title: "Connection & rooms · Hestia test PMS" };
-
-export default async function Page() {
-  await requireStaff(["owner", "manager"]);
-  return <Connection />;
+/** The old address: hotel settings are on /settings, the Hestia link on /hestia. */
+export default function Page() {
+  redirect("/hestia");
 }

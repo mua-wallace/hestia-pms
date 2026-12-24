@@ -2,8 +2,10 @@
 
 A small property management system, separate from Hestia, that sends every change to Hestia by signed webhook. Many hotels; each has its own staff, rooms, stays and connection. No vendor and no payments.
 
-- **Staff accounts** (`/sign-in`): email and password. Whoever creates a hotel is its owner. Owners invite managers and front desk staff (Team); managers invite front desk staff. Someone who belongs to several hotels switches between them in the top bar.
-- **Guest booking** (`/book/<hotel>`): a guest picks dates and a room type and books. Each hotel has its own link (Connection & rooms).
+- **Staff accounts** (`/sign-in`): email and password. Whoever creates a hotel is its owner. Owners invite managers and front desk staff (Team); managers invite front desk staff. Someone who belongs to several hotels switches between them at the top of the sidebar.
+- **Guest booking** (`/book/<hotel>`): a guest picks dates and a room type and books. Each hotel has its own link (Settings).
+- **Settings** (`/settings`, owners and managers): hotel name, time zone, currency, check-in, check-out and turndown times, and the booking page link.
+- **Hestia** (`/hestia`, owners and managers): connect with a code, see what flows each way, copy Hestia's rooms; connecting by hand is under Advanced. `/connection` redirects here.
 - **Rates** (`/rates`): each room type has a standard price and minimum stay; any night can have its own price, minimum stay, or be closed. The calendar shows what is free. Managers change it; the front desk sees it. The booking page won't sell closed nights or stays shorter than the minimum; the front desk is warned but may book them.
 - **What a booking is worth**: each stay keeps its source (front desk, phone, Booking.com…), the channel's booking number, its price (worked out from the rates, or typed in) and a payment note. No payments are taken, and none of this goes to Hestia.
 - **Front desk** (`/front-desk`): arrivals, in house, departures, upcoming and a room plan. Check in, check out (early too), change room, dates, ETA and ETD, party, guests and requests, cancel, no-show. Every open desk updates the moment anything changes (Supabase Realtime).
@@ -61,11 +63,23 @@ The `Dockerfile` builds a production image: Node 24, `npm ci` from the lockfile,
 | `CHANNEX_API_URL` | `https://app.channex.io/api/v1` | run time; leave out for staging (`https://staging.channex.io/api/v1`) |
 
 4. **Supabase (PMS project) → Authentication → URL Configuration**: Site URL `https://<PMS domain>`; redirect URLs `https://<PMS domain>/**` (keep `http://localhost:3200/**` for local work).
-5. **Check**: `https://<PMS domain>/sign-in` loads; sign in; Connection & rooms → **Make a connection code**, paste it in Hestia's back office (Settings → Integrations → Hestia test PMS). A hosted back office refuses a PMS on `http://`, so the PMS must be on https.
+5. **Check**: `https://<PMS domain>/sign-in` loads; sign in; Hestia → **Make a connection code**, paste it in Hestia's back office (Settings → Integrations → Hestia test PMS). A hosted back office refuses a PMS on `http://`, so the PMS must be on https.
 
 Open endpoints are limited per address: 10 guest bookings and 20 connection attempts per 10 minutes. Every answer carries security headers (HSTS, no framing, `nosniff`, a strict referrer policy).
 
 Checked on 2026-12-22: the image builds from a clean folder with only a `.env` file (925 MB), reports healthy, holds no `.env` and no service key, sends the headers, redirects with `PMS_PUBLIC_URL`, and refuses the 11th booking from one address.
+
+## Rooms
+
+**Rooms** (owners and managers) sets up a hotel the way Hestia's back office does, in three steps:
+
+1. **Room types**: a PMS code (`DBL`, `ST2K`: letters, digits and dashes, up to 10), a name and the most guests. A new hotel starts with Double Room, Suite and Twin Room. Prices and minimum stays are set per type on **Rates**; each type is one room type in Channex.
+2. **Floors**: a name (`1st floor`) and an order. A floor with rooms can't be deleted; renaming it renames it on its rooms.
+3. **Rooms**: **Add a range** (from–to, optional prefix and suffix, on one floor, of one type; numbers that exist are skipped, at most 500) or **Add room** one at a time. Select rooms to change their type or floor together, or delete them (not if they have had stays).
+
+**Photos**: edit a room type to add up to 8 photos (JPEG, PNG or WebP, 5 MB each; large ones are made smaller in the browser). Drag them in or pick them, put them in order; the first is the cover on the booking page. They are stored in the PMS's Supabase Storage bucket `room-photos` (public), under the hotel's own folder; only the server writes there, after checking the person is an owner or manager. A type without photos shows sample photos on the booking page, marked "Sample photo" (from Unsplash, see `public/sample-rooms/CREDITS.md`).
+
+Rooms copied from Hestia (the Hestia page) bring their floors with them. When the hotel is on Channex, press **Update room types in Channex** after changing rooms.
 
 ## Webhook
 
@@ -89,7 +103,7 @@ The receiver checks the signature, refuses anything older than 5 minutes, and an
 
 ## Setting up with a Hestia hotel
 
-1. **Connection & rooms → Make a connection code** (owners and managers). The code works once, for 30 minutes.
+1. **Hestia → Make a connection code** (owners and managers). The code works once, for 30 minutes.
 2. In Hestia's back office: **Settings → Integrations → Hestia PMS**, paste the code, **Connect**. Hestia gets the API key and signing secret, and the PMS gets Hestia's webhook address. Nothing else to copy.
 3. Hestia sends its room list straight away. **Rooms from Hestia** shows what copying would add, change and remove; **Copy rooms from Hestia** makes the PMS's rooms Hestia's (rooms with stays are kept).
 

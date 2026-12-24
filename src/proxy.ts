@@ -3,11 +3,11 @@ import { NextResponse, type NextRequest } from "next/server";
 
 /*
  * Keeps the staff's Supabase session fresh (cookies) and sends anyone signed
- * out to /sign-in. The guest's booking page, the sign-in pages and the API
+ * out to /sign-in. The landing page (/), the guest's booking page, the sign-in pages and the API
  * stay open here: API routes answer 401 themselves, and Hestia's read API
  * has its own key.
  */
-const OPEN = [/^\/book(\/|$)/, /^\/sign-in$/, /^\/auth\//, /^\/api\//];
+const OPEN = [/^\/$/, /^\/book(\/|$)/, /^\/sign-in$/, /^\/auth\//, /^\/api\//, /^\/sample-rooms\//];
 
 export async function proxy(request: NextRequest) {
   let response = NextResponse.next({ request });

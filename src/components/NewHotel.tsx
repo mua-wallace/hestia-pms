@@ -4,7 +4,7 @@ import { api } from "./live";
 
 const ZONES = ["Europe/Zurich", "Europe/London", "Europe/Paris", "Europe/Berlin", "Europe/Rome", "Europe/Madrid", "Europe/Lisbon", "Africa/Lagos", "Africa/Nairobi", "Africa/Johannesburg", "America/New_York", "Asia/Dubai"];
 
-/** Create a hotel: you become its owner. It starts with three room types; rooms are added on Connection & rooms. */
+/** Create a hotel: you become its owner. It starts with three room types; rooms are added on Rooms. */
 export function NewHotel({ first, email }: { first: boolean; email: string }) {
   const [name, setName] = useState("");
   const [zone, setZone] = useState(() => {
@@ -20,7 +20,7 @@ export function NewHotel({ first, email }: { first: boolean; email: string }) {
     setError(null);
     try {
       await api("/api/property", { method: "POST", json: { name, time_zone: zone } });
-      window.location.href = "/connection";
+      window.location.href = "/rooms";
     } catch (err) {
       setError((err as Error).message);
       setBusy(false);

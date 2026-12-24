@@ -1,8 +1,8 @@
 "use client";
+import { PageHeader } from "./PageHeader";
 import { useEffect, useState } from "react";
 import { api } from "./live";
 import { ROLE_LABEL, useStaff, type Role } from "./StaffContext";
-import { TopBar } from "./TopBar";
 
 type Member = { user_id: string; role: Role; full_name: string | null; email: string | null; created_at: string };
 type Invite = { email: string; role: Role; created_at: string };
@@ -43,9 +43,8 @@ export function Team() {
 
   return (
     <>
-      <TopBar />
-      <main className="page" style={{ display: "grid", gap: 16, maxWidth: 980 }}>
-        <h1>Team at {current.name}</h1>
+      <main className="page" style={{ maxWidth: 980 }}>
+        <PageHeader title="Team" description={`Who works at ${current.name}, and what each person can do. Invite people by email.`} />
         {msg && <div className={msg.ok ? "ok" : "error"}>{msg.text}</div>}
 
         <form className="card pad" style={{ display: "grid", gap: 12 }} onSubmit={invite}>
